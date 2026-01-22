@@ -49,7 +49,7 @@
 // in the presented order. The first working server will be used for
 // the whole session.
 //
-var server = "https://www.vas.com.tw/janus";
+var server = "https://www.vas.com.tw:8989";
 
 // When creating a Janus object, we can also specify which STUN/TURN
 // servers we'd like to use to gather additional candidates. This is
