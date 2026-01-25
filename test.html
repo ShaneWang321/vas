@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Janus WebRTC Demo</title>
+    <!-- 引入 Bootstrap 美化介面 -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <!-- 引入 Janus 依賴 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/webrtc-adapter/8.2.3/adapter.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css" rel="stylesheet"/>
+    <!-- Janus 核心庫 -->
+    <script src="https://rawgit.com/meetecho/janus-gateway/master/html/janus.js"></script>
+    
+    <style>
+        body { background-color: #f8f9fa; padding-top: 20px; }
+        .container { max-width: 800px; }
+        #video-container { 
+            position: relative; 
+            width: 100%; 
+            background: #000; 
+            border-radius: 8px; 
+            overflow: hidden; 
+            aspect-ratio: 16/9;
+            margin-top: 20px;
+        }
+        #remotevideo { width: 100%; height: 100%; object-fit: cover; }
+        .status-badge { font-size: 0.9em; margin-left: 10px; }
+        .control-panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="control-panel">
+        <h2 class="mb-3">Janus WebRTC 測試 <span id="status" class="badge bg-secondary status-badge">未連線</span></h2>
+        
+        <div class="alert alert-info" role="alert">
+            <small>這是一個 Echo Test。您看到的影像會傳到伺服器再傳回來（會有延遲是正常的）。</small>
+        </div>
+
+        <div class="d-grid gap-2 d-md-block">
+            <button id="start" class="btn btn-primary" disabled>開始測試 (Start)</button>
+            <button id="stop" class="btn btn-danger" disabled>停止 (Stop)</button>
+        </div>
+        
+        <div id="video-container">
+            <video id="remotevideo" autoplay playsinline muted></video>
+            <div style="position: absolute; top: 10px; left: 10px; color: white; background: rgba(0,0,0,0.5); padding: 5px; border-radius: 4px;">
+                <span id="bitrate">0 kbps</span>
+            </div>
+        </div>
+        
+        <div class="mt-3">
+            <label>除錯訊息 (Logs):</label>
+            <textarea id="logs" class="form-control" rows="5" readonly style="font-family: monospace; font-size: 12px;"></textarea>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ======================================================
+    // 【請修改這裡】 填入您的伺服器資訊
+    // ======================================================
+    const SERVER_CONFIG = {
+        server: "https://www.vas.com.tw/janus",   // 您的 Janus API 網址 (HTTPS)
+        iceServers: [
+            {
+                urls: "turn:www.vas.com.tw:3478", // 您的 TURN 伺服器
+                username: "admin",                   // TURN 帳號
+                credential: "334130d616de853182f23ea7"       // TURN 密碼 (cat /etc/turnserver.conf)
+            },
+            { urls: "stun:stun.l.google.com:19302" } // Google 免費 STUN
+        ]
+    };
+    // ======================================================
+
+    var janus = null;
+    var echotest = null;
+    var opacity = 0;
+
+    // 簡單的 Log 工具
+    function log(msg) {
+        var now = new Date().toLocaleTimeString();
+        var txt = `[${now}] ${msg}`;
+        var el = document.getElementById('logs');
+        el.value += txt + "\n";
+        el.scrollTop = el.scrollHeight;
+        console.log(txt);
+    }
+
+    // 更新狀態燈
+    function updateStatus(text, colorClass) {
+        var el = document.getElementById('status');
+        el.innerText = text;
+        el.className = `badge ${colorClass} status-badge`;
+    }
+
+    // 初始化 Janus
+    $(document).ready(function() {
+        log("正在初始化 Janus Library...");
+        
+        Janus.init({
+            debug: "all",
+            callback: function() {
+                if(!Janus.isWebrtcSupported()) {
+                    log("錯誤：您的瀏覽器不支援 WebRTC");
+                    updateStatus("不支援 WebRTC", "bg-danger");
+                    return;
+                }
+                
+                log("準備連線到: " + SERVER_CONFIG.server);
+                createNewSession();
+            }
+        });
+    });
+
+    function createNewSession() {
+        janus = new Janus({
+            server: SERVER_CONFIG.server,
+            iceServers: SERVER_CONFIG.iceServers,
+            success: function() {
+                log("✅ 連線 Janus 成功！");
+                updateStatus("已連線", "bg-success");
+                
+                // 掛載 EchoTest 插件
+                janus.attach({
+                    plugin: "janus.plugin.echotest",
+                    opaqueId: "echotest-" + Janus.randomString(12),
+                    success: function(pluginHandle) {
+                        echotest = pluginHandle;
+                        log("✅ EchoTest 插件掛載成功");
+                        $('#start').removeAttr('disabled').click(startEchoTest);
+                        $('#stop').click(stopEchoTest);
+                    },
+                    error: function(error) {
+                        log("❌ 插件掛載失敗: " + error);
+                        updateStatus("插件錯誤", "bg-danger");
+                    },
+                    onmessage: function(msg, jsep) {
+                        if(msg["result"] === "ok") {
+                            log("媒體協商完成，正在等待串流...");
+                        }
+                        
+                        // 處理 JSEP (SDP 交換)
+                        if(jsep) {
+                            log("收到遠端 SDP (Answer)");
+                            echotest.handleRemoteJsep({ jsep: jsep });
+                        }
+                    },
+                    onremotestream: function(stream) {
+                        log("🎥 收到遠端影像串流！");
+                        updateStatus("測試中 (Streaming)", "bg-primary");
+                        Janus.attachMediaStream($('#remotevideo').get(0), stream);
+                        
+                        // 顯示 Bitrate
+                        if(echotest.getBitrate) {
+                            setInterval(function() {
+                                var bitrate = echotest.getBitrate();
+                                $('#bitrate').text(bitrate);
+                            }, 1000);
+                        }
+                    },
+                    oncleanup: function() {
+                        log("串流已清除");
+                        updateStatus("已停止", "bg-secondary");
+                        $('#remotevideo').get(0).srcObject = null;
+                        $('#bitrate').text("0 kbps");
+                    }
+                });
+            },
+            error: function(error) {
+                log("❌ 連線失敗: " + error);
+                updateStatus("連線失敗", "bg-danger");
+                // 如果是 CORS 錯誤，提示使用者
+                if(error.toString().includes("NetworkError")) {
+                    alert("連線失敗！請檢查您的 Nginx CORS 設定是否允許了此網域。");
+                }
+            },
+            destroyed: function() {
+                log("連線已中斷");
+                window.location.reload();
+            }
+        });
+    }
+
+    function startEchoTest() {
+        log("開始發送影音 (Offer)...");
+        $('#start').attr('disabled', true);
+        $('#stop').removeAttr('disabled');
+        
+        var body = { audio: true, video: true };
+        echotest.createOffer({
+            media: { audio: true, video: true }, // 開啟鏡頭麥克風
+            success: function(jsep) {
+                log("發送本地 SDP (Offer)");
+                echotest.send({ message: body, jsep: jsep });
+            },
+            error: function(error) {
+                log("❌ WebRTC Error: " + JSON.stringify(error));
+            }
+        });
+    }
+
+    function stopEchoTest() {
+        log("停止測試");
+        var body = { request: "disable" }; // 或是直接 hangup
+        if(echotest) echotest.hangup();
+        
+        $('#stop').attr('disabled', true);
+        $('#start').removeAttr('disabled');
+    }
+</script>
+
+</body>
+</html>
