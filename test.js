@@ -29,11 +29,21 @@ function initJanus() {
     var turnPass = $('#turn-pass').val();
 
     var myIceServers = [];
-    if (turnUrl) {
+    if (turnUrl && turnPass) {
+        // Generate Time-Limited Credentials
+        // Expiry: 24 hours from now
+        var timestamp = Math.floor(Date.now() / 1000) + 24 * 3600;
+        var turnUsername = timestamp + ":" + turnUser;
+        var turnPassword = CryptoJS.HmacSHA1(turnUsername, turnPass).toString(CryptoJS.enc.Base64);
+
+        console.log("Generated TURN Credentials:");
+        console.log("Username:", turnUsername);
+        console.log("Password:", turnPassword);
+
         myIceServers.push({
             urls: turnUrl,
-            username: turnUser,
-            credential: turnPass
+            username: turnUsername,
+            credential: turnPassword
         });
     }
 

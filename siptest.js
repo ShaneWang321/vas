@@ -29,8 +29,27 @@ $(document).ready(function () {
 					return;
 				}
 				// Create session
+				// Create session
+				// Update iceServers with Time-Limited Credentials if needed
+				if (iceServers) {
+					for (var i = 0; i < iceServers.length; i++) {
+						var s = iceServers[i];
+						if (s.urls.indexOf("turn:") === 0 && s.credential) {
+							// We treat the existing 'credential' in settings.js as the Shared Secret
+							var secret = s.credential;
+							var username = s.username;
+							var timestamp = Math.floor(Date.now() / 1000) + 24 * 3600;
+							var turnUsername = timestamp + ":" + username;
+							var turnPassword = CryptoJS.HmacSHA1(turnUsername, secret).toString(CryptoJS.enc.Base64);
+
+							iceServers[i].username = turnUsername;
+							iceServers[i].credential = turnPassword;
+							Janus.log("Generated TURN credentials for " + s.urls, iceServers[i]);
+						}
+					}
+				}
+
 				Janus.log("Using ICE Servers: ", iceServers);
-				bootbox.alert("ICE Servers Config: " + JSON.stringify(iceServers));
 				janus = new Janus(
 					{
 						server: server,
