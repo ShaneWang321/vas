@@ -1,273 +1,112 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Janus SIP Web Control</title>
-	<style>
-		:root {
-			--primary-bg: #121212;
-			--card-bg: #1e1e1e;
-			--accent-color: #007bff;
-			--accent-hover: #0056b3;
-			--danger-color: #dc3545;
-			--danger-hover: #a71d2a;
-			--text-color: #e0e0e0;
-			--text-secondary: #aaaaaa;
-		}
-
-		body {
-			margin: 0;
-			padding: 0;
-			font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-			background-color: var(--primary-bg);
-			color: var(--text-color);
-			display: flex;
-			flex-direction: column;
-			align-items: center;
-			justify-content: center;
-			height: 100vh;
-			overflow: hidden;
-		}
-
-		.container {
-			text-align: center;
-			z-index: 1;
-		}
-
-		.status-badge {
-			font-size: 0.9rem;
-			padding: 4px 12px;
-			border-radius: 20px;
-			background: rgba(255, 255, 255, 0.1);
-			color: var(--text-secondary);
-			margin-bottom: 2rem;
-			display: inline-block;
-			transition: all 0.3s ease;
-		}
-
-		.status-badge.active {
-			color: #4caf50;
-			background: rgba(76, 175, 80, 0.1);
-		}
-
-		.status-badge.error {
-			color: var(--danger-color);
-			background: rgba(220, 53, 69, 0.1);
-		}
-
-		.main-btn {
-			width: 140px;
-			height: 140px;
-			border-radius: 50%;
-			border: none;
-			background-color: var(--accent-color);
-			color: white;
-			font-size: 1.2rem;
-			font-weight: 600;
-			cursor: pointer;
-			box-shadow: 0 10px 30px rgba(0, 123, 255, 0.3);
-			transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			outline: none;
-		}
-
-		.main-btn:hover {
-			transform: translateY(-5px);
-			box-shadow: 0 15px 40px rgba(0, 123, 255, 0.4);
-			background-color: var(--accent-hover);
-		}
-
-		.main-btn:active {
-			transform: translateY(0);
-		}
-
-		.main-btn.hanging-up {
-			background-color: var(--danger-color);
-			box-shadow: 0 10px 30px rgba(220, 53, 69, 0.3);
-		}
-
-		.main-btn.hanging-up:hover {
-			background-color: var(--danger-hover);
-		}
-
-		.settings-trigger {
-			position: absolute;
-			top: 20px;
-			right: 20px;
-			background: none;
-			border: none;
-			color: var(--text-secondary);
-			cursor: pointer;
-			padding: 8px;
-			border-radius: 50%;
-			transition: background 0.3s;
-		}
-
-		.settings-trigger:hover {
-			background: rgba(255, 255, 255, 0.1);
-			color: var(--text-color);
-		}
-
-		/* Modal Styles */
-		.modal-overlay {
-			position: fixed;
-			top: 0;
-			left: 0;
-			width: 100%;
-			height: 100%;
-			background: rgba(0, 0, 0, 0.7);
-			backdrop-filter: blur(5px);
-			display: none;
-			align-items: center;
-			justify-content: center;
-			z-index: 100;
-		}
-
-		.modal {
-			background: var(--card-bg);
-			width: 90%;
-			max-width: 450px;
-			padding: 2rem;
-			border-radius: 16px;
-			box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-			max-height: 90vh;
-			overflow-y: auto;
-		}
-
-		.modal-header {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-			margin-bottom: 1.5rem;
-		}
-
-		.modal-header h2 {
-			margin: 0;
-			font-size: 1.25rem;
-		}
-
-		.close-btn {
-			background: none;
-			border: none;
-			color: var(--text-secondary);
-			font-size: 1.5rem;
-			cursor: pointer;
-		}
-
-		.form-group {
-			margin-bottom: 1rem;
-			text-align: left;
-		}
-
-		.form-group label {
-			display: block;
-			font-size: 0.85rem;
-			color: var(--text-secondary);
-			margin-bottom: 6px;
-		}
-
-		.form-group input {
-			width: 100%;
-			background: #2a2a2a;
-			border: 1px solid #3d3d3d;
-			border-radius: 8px;
-			padding: 10px 12px;
-			color: white;
-			box-sizing: border-box;
-			outline: none;
-			transition: border-color 0.3s;
-		}
-
-		.form-group input:focus {
-			border-color: var(--accent-color);
-		}
-
-		.save-btn {
-			width: 100%;
-			padding: 12px;
-			background: var(--accent-color);
-			color: white;
-			border: none;
-			border-radius: 8px;
-			font-weight: 600;
-			cursor: pointer;
-			margin-top: 1rem;
-		}
-
-		.hidden {
-			display: none;
-		}
-
-		/* Icon Font Placeholder */
-		.icon {
-			width: 24px;
-			height: 24px;
-			fill: currentColor;
-		}
-	</style>
+	<title>Janus SIP WebKit</title>
+	<link rel="stylesheet" href="index.css">
+	<!-- Janus dependencies -->
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/webrtc-adapter/8.2.2/adapter.min.js"></script>
+	<script src="janus.js"></script>
 </head>
 
 <body>
-
-	<button id="settingsTrigger" class="settings-trigger" title="Settings">
-		<svg class="icon" viewBox="0 0 24 24">
-			<path
-				d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.13,5.91,7.62,6.29L5.23,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.72,8.87 c-0.11,0.21-0.06,0.47,0.12,0.61l2.03,1.58C4.84,11.36,4.81,11.66,4.81,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.21,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.5c-1.93,0-3.5-1.57-3.5-3.5 s1.57-3.5,3.5-3.5s3.5,1.57,3.5,3.5S13.93,15.5,12,15.5z" />
-		</svg>
-	</button>
-
 	<div class="container">
-		<div id="status" class="status-badge">Ready to connect</div>
-		<button id="callBtn" class="main-btn">
-			<span id="btnText">CALL</span>
-		</button>
+		<div class="card">
+			<button class="settings-trigger" id="open-settings" aria-label="Settings">
+				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+					stroke-linecap="round" stroke-linejoin="round">
+					<circle cx="12" cy="12" r="3"></circle>
+					<path
+						d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+					</path>
+				</svg>
+			</button>
+
+			<h1>SIP Calling</h1>
+
+			<div id="status" class="status-badge">未連接</div>
+
+			<div class="call-area">
+				<button id="call-btn" class="call-btn" title="Dial/Hangup">
+					<svg id="icon-call" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+						stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+						<path
+							d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z">
+						</path>
+					</svg>
+					<svg id="icon-hangup" class="hidden" style="display:none" width="32" height="32" viewBox="0 0 24 24"
+						fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+						stroke-linejoin="round">
+						<path
+							d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.62A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91">
+						</path>
+						<line x1="23" y1="1" x2="1" y2="23"></line>
+					</svg>
+				</button>
+			</div>
+
+			<p id="remote-identity" style="margin-top: 1rem; font-size: 0.9rem; color: #6c757d;"></p>
+		</div>
 	</div>
 
-	<div id="settingsModal" class="modal-overlay">
-		<div class="modal">
-			<div class="modal-header">
-				<h2>Settings</h2>
-				<button id="closeSettings" class="close-btn">&times;</button>
-			</div>
-			<form id="settingsForm">
+	<!-- Settings Modal -->
+	<div class="modal-overlay" id="settings-modal">
+		<div class="modal-content">
+			<h2>設定參數</h2>
+			<form id="settings-form">
 				<div class="form-group">
-					<label>Janus Server URL</label>
-					<input type="text" id="janusServer" required placeholder="https://www.vas.com.tw/janus">
+					<label>Janus Server (HTTPS)</label>
+					<input type="text" id="cfg-janusServer" class="form-control"
+						placeholder="https://www.vas.com.tw/janus">
 				</div>
 				<div class="form-group">
-					<label>SIP URI / Username</label>
-					<input type="text" id="sipUri" required placeholder="sip:user@domain">
+					<label>SIP Registrar</label>
+					<input type="text" id="cfg-sipRegistrar" class="form-control" placeholder="sip:122.147.74.187">
+				</div>
+				<div class="form-group">
+					<label>SIP Identity (URI)</label>
+					<input type="text" id="cfg-sipIdentity" class="form-control"
+						placeholder="sip:LY6182.100@122.147.74.187">
+				</div>
+				<div class="form-group">
+					<label>SIP Username (Auth User)</label>
+					<input type="text" id="cfg-authUser" class="form-control" placeholder="LY6182.100">
 				</div>
 				<div class="form-group">
 					<label>SIP Password</label>
-					<input type="password" id="sipPassword" required placeholder="password">
+					<input type="password" id="cfg-sipPassword" class="form-control" placeholder="">
 				</div>
 				<div class="form-group">
-					<label>Callee URI</label>
-					<input type="text" id="callee" required placeholder="sip:dest@domain">
+					<label>顯示名稱 (Display Name)</label>
+					<input type="text" id="cfg-displayName" class="form-control" placeholder="">
 				</div>
 				<div class="form-group">
-					<label>TURN Auth API (optional)</label>
-					<input type="text" id="turnAuthApi" placeholder="https://api.vas.com.tw/turn">
+					<label>撥號目標 (Callee)</label>
+					<input type="text" id="cfg-callee" class="form-control" placeholder="sip:6789@122.147.74.187">
 				</div>
 				<div class="form-group">
-					<label>TURN URLs (comma separated)</label>
-					<input type="text" id="turnUrls"
-						placeholder="turn:www.vas.com.tw:3478?transport=udp,turn:www.vas.com.tw:3478?transport=tcp">
+					<label>TURN Auth API</label>
+					<input type="text" id="cfg-turnAuthApi" class="form-control"
+						placeholder="https://api.example.com/turn">
 				</div>
-				<button type="submit" class="save-btn">SAVE SETTINGS</button>
+				<div class="form-group">
+					<label>TURN Server List (JSON格式)</label>
+					<input type="text" id="cfg-turnUrls" class="form-control"
+						placeholder='["turn:www.vas.com.tw:3478?transport=udp"]'>
+				</div>
+
+				<div class="modal-actions">
+					<button type="button" class="btn btn-secondary" id="close-settings">關閉</button>
+					<button type="submit" class="btn btn-primary">儲存並應用</button>
+				</div>
 			</form>
 		</div>
 	</div>
 
-	<!-- Hidden audio element for Janus -->
-	<audio id="remoteAudio" autoplay playsinline></audio>
+	<audio id="remote-audio" autoplay playsinline></audio>
 
-	<script src="janus.js"></script>
 	<script src="app.js"></script>
 </body>
 
