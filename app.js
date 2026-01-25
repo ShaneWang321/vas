@@ -179,11 +179,16 @@ class JanusSIP {
                 UI.updateStatus("插件錯誤", "danger");
                 alert(error);
             },
+            iceState: (state) => {
+                console.log(`%c[ICE State] ${state}`, "color: blue; font-weight: bold");
+                if (state === "failed") {
+                    UI.updateStatus("ICE 失敗", "danger");
+                }
+            },
             onmessage: (msg, jsep) => {
                 this.handleMessage(msg, jsep);
             },
             onlocalstream: (stream) => {
-                // Audio only demo, can be used for debugging but not shown
                 console.log("Got local stream");
             },
             onremotestream: (stream) => {
@@ -207,6 +212,7 @@ class JanusSIP {
             display_name: this.settings.displayName,
             proxy: this.settings.sipRegistrar
         };
+        console.log("Registering SIP:", body.username);
         this.sipHandle.send({ message: body });
     }
 
@@ -214,11 +220,12 @@ class JanusSIP {
         const { result, error } = msg;
         if (error) {
             UI.updateStatus("SIP 錯誤: " + error, "danger");
-            alert(error);
+            // alert(error);
             return;
         }
 
         if (result && result.event) {
+            console.log(`[SIP Event] ${result.event}`);
             switch (result.event) {
                 case "registered":
                     this.isRegistered = true;
@@ -228,11 +235,16 @@ class JanusSIP {
                 case "calling":
                     UI.updateStatus("撥號中...", "calling");
                     break;
+                case "progress":
                 case "accepted":
-                    UI.updateStatus("通話中", "incall");
-                    UI.setCallState(true);
-                    this.isCalling = true;
+                    const statusText = result.event === "progress" ? "早媒體 (Progress)" : "通話中";
+                    UI.updateStatus(statusText, "incall");
+                    if (result.event === "accepted") {
+                        UI.setCallState(true);
+                        this.isCalling = true;
+                    }
                     if (jsep) {
+                        console.log("Handling JSEP for " + result.event);
                         this.sipHandle.handleRemoteJsep({ jsep, error: () => this.hangup() });
                     }
                     break;
@@ -241,11 +253,6 @@ class JanusSIP {
                     this.cleanup();
                     break;
             }
-        }
-
-        if (jsep && !this.isCalling) {
-            // Incoming call - automatic answer for simplicity in this "single button" demo
-            // or handled via accepted above for outgoing
         }
     }
 
