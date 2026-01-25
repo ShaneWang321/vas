@@ -114,16 +114,39 @@ class JanusSIP {
         UI.updateStatus("正在獲取憑證...", "calling");
         const turnCreds = await this.getTurnCredentials();
 
-        const iceServers = [];
-        if (turnCreds) {
-            iceServers.push({
-                urls: turnCreds.urls,
-                username: turnCreds.username,
-                credential: turnCreds.credential
-            });
+        let iceServers = [];
+        try {
+            // 解析設定中的 TURN URL 列表
+            const configuredUrls = JSON.parse(this.settings.turnUrls || "[]");
+
+            if (turnCreds && configuredUrls.length > 0) {
+                // 如果有動態憑證，套用到設定的 TURN URL 上
+                iceServers.push({
+                    urls: configuredUrls,
+                    username: turnCreds.username,
+                    credential: turnCreds.credential
+                });
+                console.log("Using dynamic TURN credentials for:", configuredUrls);
+            } else if (turnCreds) {
+                // 如果設定中沒 URL，但 API 有回傳
+                iceServers.push({
+                    urls: turnCreds.urls,
+                    username: turnCreds.username,
+                    credential: turnCreds.credential
+                });
+                console.log("Using TURN from API:", turnCreds.urls);
+            } else if (configuredUrls.length > 0) {
+                // 只有設定的 URL（無動態憑證）
+                iceServers.push({ urls: configuredUrls });
+            }
+        } catch (e) {
+            console.error("Error parsing turnUrls, falling back to basic setup", e);
         }
-        // Add STUN as fallback
+
+        // 始終加入 Google STUN 並確保 ICE Servers 列表不為空
         iceServers.push({ urls: "stun:stun.l.google.com:19302" });
+
+        console.log("Final ICE Servers:", JSON.stringify(iceServers, null, 2));
 
         this.janus = new Janus({
             server: this.settings.janusServer,
