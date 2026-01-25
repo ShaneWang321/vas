@@ -84,12 +84,6 @@ $(document).ready(function () {
 													case "secret":
 														bootbox.alert("Using this approach you'll provide a plain secret to REGISTER");
 														break;
-													case "ha1secret":
-														bootbox.alert("Using this approach might not work with Asterisk because the generated HA1 secret could have the wrong realm");
-														break;
-													case "guest":
-														bootbox.alert("Using this approach you'll try to REGISTER as a guest, that is without providing any secret");
-														break;
 													default:
 														break;
 												}

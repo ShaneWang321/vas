@@ -5,7 +5,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-	<title>SIP Client</title>
+	<title>Call ME</title>
 	<script type="text/javascript"
 		src="https://cdnjs.cloudflare.com/ajax/libs/webrtc-adapter/9.0.3/adapter.min.js"></script>
 	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/jquery/1.9.1/jquery.min.js"></script>
@@ -21,12 +21,12 @@
 	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/2.1.4/toastr.min.js"></script>
 	<script type="text/javascript"
 		src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+	<script type="text/javascript" src="janus.js"></script>
+	<script type="text/javascript" src="siptest.js"></script>
 	<script type="text/javascript">
 		var server = "https://www.vas.com.tw/janus";
 		var iceServers = [{ urls: "turn:www.vas.com.tw:3478", username: "admin", credential: "a303be137621794e44fec607" }];
 	</script>
-	<script type="text/javascript" src="janus.js"></script>
-	<script type="text/javascript" src="siptest.js"></script>
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootswatch/3.4.0/cerulean/bootstrap.min.css"
 		type="text/css" />
 	<link rel="stylesheet" href="css/demo.css" type="text/css" />
@@ -40,77 +40,95 @@
 	<div class="container">
 		<div class="row">
 			<div class="col-md-12">
-				<div class="page-header">
-					<h1>SIP Client
-						<button class="btn btn-primary" autocomplete="off" id="start">Start</button>
-					</h1>
+				<div class="page-header text-center">
+					<h1>Call ME</h1>
 				</div>
 
-				<!-- Registration and Call Interface -->
-				<div class="container hide" id="sipcall">
+				<!-- Main Menu -->
+				<div id="main-menu" class="text-center" style="margin-top: 50px;">
+					<div class="row">
+						<div class="col-md-6">
+							<button id="btn-config" class="btn btn-info btn-lg btn-block"
+								style="height: 150px; font-size: 24px;">
+								<i class="fa fa-cog"></i> Configuration
+							</button>
+						</div>
+						<div class="col-md-6">
+							<button id="btn-one-click" class="btn btn-success btn-lg btn-block"
+								style="height: 150px; font-size: 24px;">
+								<i class="fa fa-phone"></i> One-Click Call
+							</button>
+						</div>
+					</div>
+				</div>
+
+				<!-- Hidden Start Button for siptest.js interaction -->
+				<button class="btn btn-default hide" autocomplete="off" id="start">Start</button>
+
+				<!-- Config Panel / Registration Form -->
+				<div class="container hide" id="sipcall"> <!-- siptest.js expects #sipcall -->
 					<div class="row">
 						<div class="col-md-12">
-							<div class="col-md-6 container hide" id="login">
+
+							<!-- Configuration View -->
+							<div class="col-md-12 container hide" id="login"> <!-- siptest.js expects #login -->
+								<h3>Configuration <button id="btn-back-menu"
+										class="btn btn-default pull-right btn-sm">Back</button></h3>
+								<br />
 								<div class="input-group margin-bottom-sm">
 									<span class="input-group-addon"><i class="fa fa-cloud-upload fa-fw"></i></span>
-									<input class="form-control" type="text"
-										placeholder="SIP Registrar (e.g., sip:host:port)" autocomplete="off" id="server"
-										onkeypress="return checkEnter(this, event);" />
+									<input class="form-control" type="text" value="sip:122.147.74.187" placeholder=""
+										autocomplete="off" id="server" onkeypress="return checkEnter(this, event);" />
 								</div>
 								<div class="input-group margin-bottom-sm">
 									<span class="input-group-addon"><i class="fa fa-user fa-fw"></i></span>
-									<input class="form-control" type="text"
-										placeholder="SIP Identity (e.g., sip:goofy@example.com)" autocomplete="off"
-										id="username" onkeypress="return checkEnter(this, event);" />
+									<input class="form-control" type="text" value="sip:LY6182.100@122.147.74.187"
+										placeholder="" autocomplete="off" id="username"
+										onkeypress="return checkEnter(this, event);" />
 								</div>
 								<div class="input-group margin-bottom-sm">
 									<span class="input-group-addon"><i class="fa fa-user-plus fa-fw"></i></span>
-									<input class="form-control" type="text"
-										placeholder="Username (e.g., goofy, overrides the one in the SIP identity if provided)"
+									<input class="form-control" type="text" value="6182" placeholder=""
 										autocomplete="off" id="authuser" onkeypress="return checkEnter(this, event);" />
 								</div>
 								<div class="input-group margin-bottom-sm">
 									<span class="input-group-addon"><i class="fa fa-key fa-fw"></i></span>
-									<input class="form-control" type="password"
-										placeholder="Secret (e.g., mysupersecretpassword)" autocomplete="off"
-										id="password" onkeypress="return checkEnter(this, event);" />
+									<input class="form-control" type="password" value="" placeholder=""
+										autocomplete="off" id="password" onkeypress="return checkEnter(this, event);" />
 								</div>
-								<div class="input-group margin-bottom-sm">
-									<span class="input-group-addon"><i class="fa fa-quote-right fa-fw"></i></span>
-									<input class="form-control" type="text"
-										placeholder="Display name (e.g., Alice Smith)" autocomplete="off"
-										id="displayname" onkeypress="return checkEnter(this, event);" />
-								</div>
-								<div class="btn-group btn-group-sm" style="width: 100%">
-									<button class="btn btn-primary" autocomplete="off" id="register"
-										style="width: 30%">Register</button>
-									<div class="btn-group btn-group-sm" style="width: 70%">
-										<button autocomplete="off" id="registerset"
-											class="btn btn-default dropdown-toggle" data-toggle="dropdown"
-											style="width: 100%">
-											Registration approach<span class="caret"></span>
-										</button>
-										<ul id="registerlist" class="dropdown-menu" role="menu">
-											<li><a href='#' id='secret'>Register using plain secret</a></li>
-											<li><a href='#' id='ha1secret'>Register using HA1 secret</a></li>
-											<li><a href='#' id='guest'>Register as a guest (no secret)</a></li>
-										</ul>
-									</div>
-								</div>
-							</div>
-							<div class="col-md-6 container hide" id="phone">
 								<div class="input-group margin-bottom-sm">
 									<span class="input-group-addon"><i class="fa fa-phone fa-fw"></i></span>
-									<input class="form-control" type="text"
-										placeholder="SIP URI to call (e.g., sip:1000@example.com)" autocomplete="off"
-										id="peer" onkeypress="return checkEnter(this, event);" />
+									<input class="form-control" type="text" value="sip:6789@122.147.74.187"
+										placeholder="" autocomplete="off" id="peer"
+										onkeypress="return checkEnter(this, event);" />
 								</div>
-								<button class="btn btn-success margin-bottom-sm" autocomplete="off"
-									id="call">Call</button> <input autocomplete="off" id="dovideo" type="checkbox" />Use
-								Video
+
+								<!-- Hidden Register Buttons triggering logic -->
+								<div class="btn-group btn-group-sm hide" style="width: 100%">
+									<button class="btn btn-primary" autocomplete="off" id="register"
+										style="width: 30%">Register</button>
+								</div>
+
+								<div class="alert alert-info" style="margin-top: 20px;">
+									<strong>Ready to use?</strong> Click "Back" and then "One-Click Call".
+								</div>
+							</div>
+
+							<!-- Active Call View -->
+							<div class="col-md-12 container hide" id="phone"> <!-- siptest.js expects #phone -->
+								<h3>Active Call</h3>
+
+								<button class="btn btn-success margin-bottom-sm font-bold btn-lg btn-block"
+									autocomplete="off" id="call">Call</button>
+								<div class="checkbox">
+									<label>
+										<input autocomplete="off" id="dovideo" type="checkbox" /> Use Video
+									</label>
+								</div>
 							</div>
 						</div>
 					</div>
+
 					<div id="videos" class="hide">
 						<div class="col-md-6">
 							<div class="panel panel-default">
@@ -130,9 +148,89 @@
 						</div>
 					</div>
 				</div>
+
+				<div id="status-message" class="alert alert-info hide text-center"></div>
 			</div>
 		</div>
 	</div>
+
+	<script>
+		$(document).ready(function () {
+			var autoCall = false;
+
+			// Config Button: Just show the inputs (which are mostly inside #login)
+			$('#btn-config').click(function () {
+				$('#main-menu').addClass('hide');
+				$('#sipcall').removeClass('hide').show();
+				$('#login').removeClass('hide').show(); // Force show login inputs
+
+				// We need to trigger Janus start if not started to populate some fields?
+				// But generally users can just edit the inputs.
+				if (!Janus.sessions || Object.keys(Janus.sessions).length === 0) {
+					$('#start').click();
+				}
+			});
+
+			$('#btn-back-menu').click(function () {
+				$('#login').addClass('hide');
+				$('#sipcall').addClass('hide');
+				$('#main-menu').removeClass('hide');
+			});
+
+			// One-Click Call
+			$('#btn-one-click').click(function () {
+				$('#main-menu').addClass('hide');
+				$('#status-message').removeClass('hide').text("Initializing WebRTC Service...");
+
+				autoCall = true;
+
+				if (!Janus.sessions || Object.keys(Janus.sessions).length === 0) {
+					$('#start').click();
+				} else {
+					// If already started (e.g. visited settings), try Register
+					// We need to ensure we are attached.
+					// The siptest.js logic shows #login when attached.
+					if ($('#login').is(':visible') || $('#sipcall').is(':visible')) {
+						attemptAutoRegister();
+					}
+				}
+			});
+
+			// Timer to check if we can auto-register (waiting for #login to become visible by siptest.js)
+			setInterval(function () {
+				if (autoCall) {
+					// Check if #login is visible (meaning Plugin Attached) and we haven't registered yet
+					if ((!$('#login').hasClass('hide') && $('#login').is(':visible')) && $('#register').is(':visible') && !$('#register').attr('disabled')) {
+						$('#status-message').text("Registering...");
+						attemptAutoRegister();
+					}
+
+					// Check if registered ( #phone visible ) and ready to call
+					if ((!$('#phone').hasClass('hide') && $('#phone').is(':visible')) && $('#call').html() === "Call") {
+						$('#status-message').text("Dialing...");
+						// Only call once
+						autoCall = false;
+						$('#call').click();
+						$('#status-message').addClass('hide');
+						$('#sipcall').removeClass('hide').show(); // Ensure visible
+					}
+				}
+			}, 500);
+
+			function attemptAutoRegister() {
+				// Force secret approach
+				// Access global variable from siptest.js
+				if (typeof selectedApproach !== 'undefined') {
+					selectedApproach = "secret";
+				} else {
+					window.selectedApproach = "secret";
+				}
+
+				// Then Click Register
+				$('#register').click();
+			}
+		});
+	</script>
 
 </body>
 
