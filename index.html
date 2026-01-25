@@ -1,240 +1,274 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml">
+<html lang="en">
 
 <head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-	<title>Call ME</title>
-	<script type="text/javascript"
-		src="https://cdnjs.cloudflare.com/ajax/libs/webrtc-adapter/9.0.3/adapter.min.js"></script>
-	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/jquery/1.9.1/jquery.min.js"></script>
-	<script type="text/javascript"
-		src="https://cdnjs.cloudflare.com/ajax/libs/jquery.blockUI/2.70/jquery.blockUI.min.js"></script>
-	<script type="text/javascript"
-		src="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.4.1/js/bootstrap.min.js"></script>
-	<script type="text/javascript"
-		src="https://cdnjs.cloudflare.com/ajax/libs/bootbox.js/5.4.0/bootbox.min.js"></script>
-	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/spin.js/2.3.2/spin.min.js"></script>
-	<script type="text/javascript"
-		src="https://cdnjs.cloudflare.com/ajax/libs/blueimp-md5/2.6.0/js/md5.min.js"></script>
-	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/2.1.4/toastr.min.js"></script>
-	<script type="text/javascript"
-		src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-	<script type="text/javascript">
-		// Janus Server URL (MUST use HTTPS domain to avoid CORS/SSL issues)
-		var server = "https://www.vas.com.tw/janus";
-		var iceServers = [{ urls: "turn:www.vas.com.tw:3478", username: "admin", credential: "a303be137621794e44fec607" }];
-		console.log("Settings loaded: ", server);
-	</script>
-	<script type="text/javascript" src="janus.js"></script>
-	<script type="text/javascript" src="siptest.js"></script>
-	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootswatch/3.4.0/cerulean/bootstrap.min.css"
-		type="text/css" />
-	<link rel="stylesheet" href="css/demo.css" type="text/css" />
-	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css"
-		type="text/css" />
-	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/2.1.4/toastr.min.css" />
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Janus SIP Web Control</title>
+	<style>
+		:root {
+			--primary-bg: #121212;
+			--card-bg: #1e1e1e;
+			--accent-color: #007bff;
+			--accent-hover: #0056b3;
+			--danger-color: #dc3545;
+			--danger-hover: #a71d2a;
+			--text-color: #e0e0e0;
+			--text-secondary: #aaaaaa;
+		}
+
+		body {
+			margin: 0;
+			padding: 0;
+			font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+			background-color: var(--primary-bg);
+			color: var(--text-color);
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			height: 100vh;
+			overflow: hidden;
+		}
+
+		.container {
+			text-align: center;
+			z-index: 1;
+		}
+
+		.status-badge {
+			font-size: 0.9rem;
+			padding: 4px 12px;
+			border-radius: 20px;
+			background: rgba(255, 255, 255, 0.1);
+			color: var(--text-secondary);
+			margin-bottom: 2rem;
+			display: inline-block;
+			transition: all 0.3s ease;
+		}
+
+		.status-badge.active {
+			color: #4caf50;
+			background: rgba(76, 175, 80, 0.1);
+		}
+
+		.status-badge.error {
+			color: var(--danger-color);
+			background: rgba(220, 53, 69, 0.1);
+		}
+
+		.main-btn {
+			width: 140px;
+			height: 140px;
+			border-radius: 50%;
+			border: none;
+			background-color: var(--accent-color);
+			color: white;
+			font-size: 1.2rem;
+			font-weight: 600;
+			cursor: pointer;
+			box-shadow: 0 10px 30px rgba(0, 123, 255, 0.3);
+			transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			outline: none;
+		}
+
+		.main-btn:hover {
+			transform: translateY(-5px);
+			box-shadow: 0 15px 40px rgba(0, 123, 255, 0.4);
+			background-color: var(--accent-hover);
+		}
+
+		.main-btn:active {
+			transform: translateY(0);
+		}
+
+		.main-btn.hanging-up {
+			background-color: var(--danger-color);
+			box-shadow: 0 10px 30px rgba(220, 53, 69, 0.3);
+		}
+
+		.main-btn.hanging-up:hover {
+			background-color: var(--danger-hover);
+		}
+
+		.settings-trigger {
+			position: absolute;
+			top: 20px;
+			right: 20px;
+			background: none;
+			border: none;
+			color: var(--text-secondary);
+			cursor: pointer;
+			padding: 8px;
+			border-radius: 50%;
+			transition: background 0.3s;
+		}
+
+		.settings-trigger:hover {
+			background: rgba(255, 255, 255, 0.1);
+			color: var(--text-color);
+		}
+
+		/* Modal Styles */
+		.modal-overlay {
+			position: fixed;
+			top: 0;
+			left: 0;
+			width: 100%;
+			height: 100%;
+			background: rgba(0, 0, 0, 0.7);
+			backdrop-filter: blur(5px);
+			display: none;
+			align-items: center;
+			justify-content: center;
+			z-index: 100;
+		}
+
+		.modal {
+			background: var(--card-bg);
+			width: 90%;
+			max-width: 450px;
+			padding: 2rem;
+			border-radius: 16px;
+			box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+			max-height: 90vh;
+			overflow-y: auto;
+		}
+
+		.modal-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 1.5rem;
+		}
+
+		.modal-header h2 {
+			margin: 0;
+			font-size: 1.25rem;
+		}
+
+		.close-btn {
+			background: none;
+			border: none;
+			color: var(--text-secondary);
+			font-size: 1.5rem;
+			cursor: pointer;
+		}
+
+		.form-group {
+			margin-bottom: 1rem;
+			text-align: left;
+		}
+
+		.form-group label {
+			display: block;
+			font-size: 0.85rem;
+			color: var(--text-secondary);
+			margin-bottom: 6px;
+		}
+
+		.form-group input {
+			width: 100%;
+			background: #2a2a2a;
+			border: 1px solid #3d3d3d;
+			border-radius: 8px;
+			padding: 10px 12px;
+			color: white;
+			box-sizing: border-box;
+			outline: none;
+			transition: border-color 0.3s;
+		}
+
+		.form-group input:focus {
+			border-color: var(--accent-color);
+		}
+
+		.save-btn {
+			width: 100%;
+			padding: 12px;
+			background: var(--accent-color);
+			color: white;
+			border: none;
+			border-radius: 8px;
+			font-weight: 600;
+			cursor: pointer;
+			margin-top: 1rem;
+		}
+
+		.hidden {
+			display: none;
+		}
+
+		/* Icon Font Placeholder */
+		.icon {
+			width: 24px;
+			height: 24px;
+			fill: currentColor;
+		}
+	</style>
 </head>
 
 <body>
 
+	<button id="settingsTrigger" class="settings-trigger" title="Settings">
+		<svg class="icon" viewBox="0 0 24 24">
+			<path
+				d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.13,5.91,7.62,6.29L5.23,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.72,8.87 c-0.11,0.21-0.06,0.47,0.12,0.61l2.03,1.58C4.84,11.36,4.81,11.66,4.81,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.21,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.5c-1.93,0-3.5-1.57-3.5-3.5 s1.57-3.5,3.5-3.5s3.5,1.57,3.5,3.5S13.93,15.5,12,15.5z" />
+		</svg>
+	</button>
+
 	<div class="container">
-		<div class="row">
-			<div class="col-md-12">
-				<div class="page-header text-center">
-					<h1>Call ME</h1>
-				</div>
+		<div id="status" class="status-badge">Ready to connect</div>
+		<button id="callBtn" class="main-btn">
+			<span id="btnText">CALL</span>
+		</button>
+	</div>
 
-				<!-- Main Menu -->
-				<div id="main-menu" class="text-center" style="margin-top: 50px;">
-					<div class="row">
-						<div class="col-md-6">
-							<button id="btn-config" class="btn btn-info btn-lg btn-block"
-								style="height: 150px; font-size: 24px;">
-								<i class="fa fa-cog"></i> Configuration
-							</button>
-						</div>
-						<div class="col-md-6">
-							<button id="btn-one-click" class="btn btn-success btn-lg btn-block"
-								style="height: 150px; font-size: 24px;">
-								<i class="fa fa-phone"></i> One-Click Call
-							</button>
-						</div>
-					</div>
-				</div>
-
-				<!-- Hidden Start Button for siptest.js interaction -->
-				<button class="btn btn-default hide" autocomplete="off" id="start">Start</button>
-
-				<!-- Config Panel / Registration Form -->
-				<div class="container hide" id="sipcall"> <!-- siptest.js expects #sipcall -->
-					<div class="row">
-						<div class="col-md-12">
-
-							<!-- Configuration View -->
-							<div class="col-md-12 container hide" id="login"> <!-- siptest.js expects #login -->
-								<h3>Configuration <button id="btn-back-menu"
-										class="btn btn-default pull-right btn-sm">Back</button></h3>
-								<br />
-								<div class="input-group margin-bottom-sm">
-									<span class="input-group-addon"><i class="fa fa-cloud-upload fa-fw"></i></span>
-									<input class="form-control" type="text" value="sip:122.147.74.187" placeholder=""
-										autocomplete="off" id="server" onkeypress="return checkEnter(this, event);" />
-								</div>
-								<div class="input-group margin-bottom-sm">
-									<span class="input-group-addon"><i class="fa fa-user fa-fw"></i></span>
-									<input class="form-control" type="text" value="sip:LY6182.100@122.147.74.187"
-										placeholder="" autocomplete="off" id="username"
-										onkeypress="return checkEnter(this, event);" />
-								</div>
-								<div class="input-group margin-bottom-sm">
-									<span class="input-group-addon"><i class="fa fa-user-plus fa-fw"></i></span>
-									<input class="form-control" type="text" value="6182" placeholder=""
-										autocomplete="off" id="authuser" onkeypress="return checkEnter(this, event);" />
-								</div>
-								<div class="input-group margin-bottom-sm">
-									<span class="input-group-addon"><i class="fa fa-key fa-fw"></i></span>
-									<input class="form-control" type="password" value="" placeholder=""
-										autocomplete="off" id="password" onkeypress="return checkEnter(this, event);" />
-								</div>
-								<div class="input-group margin-bottom-sm">
-									<span class="input-group-addon"><i class="fa fa-phone fa-fw"></i></span>
-									<input class="form-control" type="text" value="sip:6789@122.147.74.187"
-										placeholder="" autocomplete="off" id="peer"
-										onkeypress="return checkEnter(this, event);" />
-								</div>
-
-								<!-- Hidden Register Buttons triggering logic -->
-								<div class="btn-group btn-group-sm hide" style="width: 100%">
-									<button class="btn btn-primary" autocomplete="off" id="register"
-										style="width: 30%">Register</button>
-								</div>
-
-								<div class="alert alert-info" style="margin-top: 20px;">
-									<strong>Ready to use?</strong> Click "Back" and then "One-Click Call".
-								</div>
-							</div>
-
-							<!-- Active Call View -->
-							<div class="col-md-12 container hide" id="phone"> <!-- siptest.js expects #phone -->
-								<h3>Active Call</h3>
-
-								<button class="btn btn-success margin-bottom-sm font-bold btn-lg btn-block"
-									autocomplete="off" id="call">Call</button>
-								<div class="checkbox">
-									<label>
-										<input autocomplete="off" id="dovideo" type="checkbox" /> Use Video
-									</label>
-								</div>
-							</div>
-						</div>
-					</div>
-
-					<div id="videos" class="hide">
-						<div class="col-md-6">
-							<div class="panel panel-default">
-								<div class="panel-heading">
-									<h3 class="panel-title">You</h3>
-								</div>
-								<div class="panel-body" id="videoleft"></div>
-							</div>
-						</div>
-						<div class="col-md-6">
-							<div class="panel panel-default">
-								<div class="panel-heading">
-									<h3 class="panel-title">Remote UA</h3>
-								</div>
-								<div class="panel-body" id="videoright"></div>
-							</div>
-						</div>
-					</div>
-				</div>
-
-				<div id="status-message" class="alert alert-info hide text-center"></div>
+	<div id="settingsModal" class="modal-overlay">
+		<div class="modal">
+			<div class="modal-header">
+				<h2>Settings</h2>
+				<button id="closeSettings" class="close-btn">&times;</button>
 			</div>
+			<form id="settingsForm">
+				<div class="form-group">
+					<label>Janus Server URL</label>
+					<input type="text" id="janusServer" required placeholder="https://www.vas.com.tw/janus">
+				</div>
+				<div class="form-group">
+					<label>SIP URI / Username</label>
+					<input type="text" id="sipUri" required placeholder="sip:user@domain">
+				</div>
+				<div class="form-group">
+					<label>SIP Password</label>
+					<input type="password" id="sipPassword" required placeholder="password">
+				</div>
+				<div class="form-group">
+					<label>Callee URI</label>
+					<input type="text" id="callee" required placeholder="sip:dest@domain">
+				</div>
+				<div class="form-group">
+					<label>TURN Auth API (optional)</label>
+					<input type="text" id="turnAuthApi" placeholder="https://api.vas.com.tw/turn">
+				</div>
+				<div class="form-group">
+					<label>TURN URLs (comma separated)</label>
+					<input type="text" id="turnUrls"
+						placeholder="turn:www.vas.com.tw:3478?transport=udp,turn:www.vas.com.tw:3478?transport=tcp">
+				</div>
+				<button type="submit" class="save-btn">SAVE SETTINGS</button>
+			</form>
 		</div>
 	</div>
 
-	<script>
-		$(document).ready(function () {
-			var autoCall = false;
+	<!-- Hidden audio element for Janus -->
+	<audio id="remoteAudio" autoplay playsinline></audio>
 
-			// Config Button: Just show the inputs (which are mostly inside #login)
-			$('#btn-config').click(function () {
-				$('#main-menu').addClass('hide');
-				$('#sipcall').removeClass('hide').show();
-				$('#login').removeClass('hide').show(); // Force show login inputs
-
-				// We need to trigger Janus start if not started to populate some fields?
-				// But generally users can just edit the inputs.
-				if (!Janus.sessions || Object.keys(Janus.sessions).length === 0) {
-					$('#start').click();
-				}
-			});
-
-			$('#btn-back-menu').click(function () {
-				$('#login').addClass('hide');
-				$('#sipcall').addClass('hide');
-				$('#main-menu').removeClass('hide');
-			});
-
-			// One-Click Call
-			$('#btn-one-click').click(function () {
-				$('#main-menu').addClass('hide');
-				$('#status-message').removeClass('hide').text("Initializing WebRTC Service...");
-
-				autoCall = true;
-
-				if (!Janus.sessions || Object.keys(Janus.sessions).length === 0) {
-					$('#start').click();
-				} else {
-					// If already started (e.g. visited settings), try Register
-					// We need to ensure we are attached.
-					// The siptest.js logic shows #login when attached.
-					if ($('#login').is(':visible') || $('#sipcall').is(':visible')) {
-						attemptAutoRegister();
-					}
-				}
-			});
-
-			// Timer to check if we can auto-register (waiting for #login to become visible by siptest.js)
-			setInterval(function () {
-				if (autoCall) {
-					// Check if #login is visible (meaning Plugin Attached) and we haven't registered yet
-					// Removed $('#register').is(':visible') because we hid the button
-					if ((!$('#login').hasClass('hide') && $('#login').is(':visible')) && !$('#register').attr('disabled')) {
-						$('#status-message').text("Registering...");
-						attemptAutoRegister();
-					}
-
-					// Check if registered ( #phone visible ) and ready to call
-					if ((!$('#phone').hasClass('hide') && $('#phone').is(':visible')) && $('#call').html() === "Call") {
-						$('#status-message').text("Dialing...");
-						// Only call once
-						autoCall = false;
-						$('#call').click();
-						$('#status-message').addClass('hide');
-						$('#sipcall').removeClass('hide').show(); // Ensure visible
-					}
-				}
-			}, 500);
-
-			function attemptAutoRegister() {
-				// Force secret approach
-				// Access global variable from siptest.js
-				if (typeof selectedApproach !== 'undefined') {
-					selectedApproach = "secret";
-				} else {
-					window.selectedApproach = "secret";
-				}
-
-				// Then Click Register
-				$('#register').click();
-			}
-		});
-	</script>
-
+	<script src="janus.js"></script>
+	<script src="app.js"></script>
 </body>
 
 </html>
