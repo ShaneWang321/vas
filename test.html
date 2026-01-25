@@ -3,214 +3,296 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Janus WebRTC Demo</title>
-    <!-- 引入 Bootstrap 美化介面 -->
+    <title>Janus SIP Client (CoTurn Supported)</title>
+    <!-- CSS -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
-    <!-- 引入 Janus 依賴 -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/webrtc-adapter/8.2.3/adapter.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css" rel="stylesheet"/>
-    <!-- Janus 核心庫 -->
-    <script src="janus.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     
     <style>
-        body { background-color: #f8f9fa; padding-top: 20px; }
-        .container { max-width: 800px; }
-        #video-container { 
-            position: relative; 
-            width: 100%; 
-            background: #000; 
-            border-radius: 8px; 
-            overflow: hidden; 
-            aspect-ratio: 16/9;
-            margin-top: 20px;
-        }
-        #remotevideo { width: 100%; height: 100%; object-fit: cover; }
-        .status-badge { font-size: 0.9em; margin-left: 10px; }
-        .control-panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        body { background-color: #f0f2f5; padding-top: 20px; }
+        .phone-panel { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); max-width: 500px; margin: 0 auto; }
+        .screen { background: #2c3e50; color: white; padding: 15px; border-radius: 8px; margin-bottom: 20px; min-height: 80px; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+        .status-text { font-size: 0.9em; opacity: 0.8; }
+        .call-timer { font-size: 1.5em; font-weight: bold; margin-top: 5px; }
+        .keypad-btn { width: 100%; height: 50px; margin-bottom: 10px; font-weight: bold; }
+        .btn-call { height: 60px; font-size: 1.2em; }
+        .hidden { display: none; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <div class="control-panel">
-        <h2 class="mb-3">Janus WebRTC 測試 <span id="status" class="badge bg-secondary status-badge">未連線</span></h2>
+    <div class="phone-panel">
+        <h3 class="text-center mb-4"><i class="fas fa-phone-alt text-primary"></i> Janus WebPhone</h3>
         
-        <div class="alert alert-info" role="alert">
-            <small>這是一個 Echo Test。您看到的影像會傳到伺服器再傳回來（會有延遲是正常的）。</small>
+        <!-- 狀態螢幕 -->
+        <div class="screen">
+            <div id="status">準備就緒</div>
+            <div id="timer" class="call-timer hidden">00:00</div>
         </div>
 
-        <div class="d-grid gap-2 d-md-block">
-            <button id="start" class="btn btn-primary" disabled>開始測試 (Start)</button>
-            <button id="stop" class="btn btn-danger" disabled>停止 (Stop)</button>
-        </div>
-        
-        <div id="video-container">
-            <video id="remotevideo" autoplay playsinline muted></video>
-            <div style="position: absolute; top: 10px; left: 10px; color: white; background: rgba(0,0,0,0.5); padding: 5px; border-radius: 4px;">
-                <span id="bitrate">0 kbps</span>
+        <!-- 註冊區塊 -->
+        <div id="register-area">
+            <div class="mb-2">
+                <input type="text" id="sip-server" class="form-control" placeholder="SIP Server (e.g. sip:192.168.1.10)" value="sip:">
+            </div>
+            <div class="input-group mb-2">
+                <input type="text" id="username" class="form-control" placeholder="Username (e.g. 101)">
+                <input type="password" id="password" class="form-control" placeholder="Secret">
+            </div>
+            <div class="d-grid">
+                <button id="btn-register" class="btn btn-primary">註冊 (Register)</button>
             </div>
         </div>
-        
-        <div class="mt-3">
-            <label>除錯訊息 (Logs):</label>
-            <textarea id="logs" class="form-control" rows="5" readonly style="font-family: monospace; font-size: 12px;"></textarea>
+
+        <!-- 通話區塊 (隱藏) -->
+        <div id="call-area" class="hidden">
+            <div class="mb-3">
+                <input type="text" id="peer" class="form-control form-control-lg text-center" placeholder="輸入號碼...">
+            </div>
+            
+            <div class="d-grid gap-2">
+                <button id="btn-call" class="btn btn-success btn-call"><i class="fas fa-phone"></i> 撥出</button>
+                <button id="btn-hangup" class="btn btn-danger btn-call hidden"><i class="fas fa-phone-slash"></i> 掛斷</button>
+            </div>
+            
+            <!-- 來電接聽區 -->
+            <div id="incoming-area" class="mt-3 hidden text-center">
+                <div class="alert alert-warning">
+                    <strong>來電: <span id="caller-id">Unknown</span></strong>
+                    <div class="mt-2">
+                        <button id="btn-answer" class="btn btn-success me-2">接聽</button>
+                        <button id="btn-reject" class="btn btn-danger">拒接</button>
+                    </div>
+                </div>
+            </div>
         </div>
+
+        <audio id="remote-audio" autoplay playsinline></audio>
+        <audio id="ringtone" src="https://www.soundjay.com/phone/telephone-ring-03a.mp3" loop></audio>
+    </div>
+    
+    <div class="text-center mt-3 text-muted">
+        <small>Powered by Janus WebRTC Gateway & CoTurn</small>
     </div>
 </div>
 
+<!-- JS Libraries -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/webrtc-adapter/8.2.3/adapter.min.js"></script>
+<!-- 請確保 janus.js 來源正確，建議使用您自己上傳的版本 -->
+<script src="janus.js"></script>
 <script>
     // ======================================================
-    // 【請修改這裡】 填入您的伺服器資訊
+    // 【請修改這裡】 您的 Janus 伺服器資訊
     // ======================================================
     const SERVER_CONFIG = {
-        server: "https://www.vas.com.tw/janus",   // 您的 Janus API 網址 (HTTPS)
+        server: "https://www.vas.com.tw/janus",   // Janus API
         iceServers: [
             {
-                urls: "turn:www.vas.com.tw:3478", // 您的 TURN 伺服器
-                username: "admin",                   // TURN 帳號
-                credential: "334130d616de853182f23ea7"       // TURN 密碼 (cat /etc/turnserver.conf)
+                urls: "turn:www.vas.com.tw:3478", // TURN Server
+                username: "admin",
+                credential: "334130d616de853182f23ea7"       // 腳本生成的 TURN 密碼
             },
-            { urls: "stun:stun.l.google.com:19302" } // Google 免費 STUN
+            { urls: "stun:stun.l.google.com:19302" }
         ]
     };
     // ======================================================
 
     var janus = null;
-    var echotest = null;
-    var opacity = 0;
+    var siphandle = null;
+    var currentCallId = null;
 
-    // 簡單的 Log 工具
-    function log(msg) {
-        var now = new Date().toLocaleTimeString();
-        var txt = `[${now}] ${msg}`;
-        var el = document.getElementById('logs');
-        el.value += txt + "\n";
-        el.scrollTop = el.scrollHeight;
-        console.log(txt);
-    }
-
-    // 更新狀態燈
-    function updateStatus(text, colorClass) {
-        var el = document.getElementById('status');
-        el.innerText = text;
-        el.className = `badge ${colorClass} status-badge`;
-    }
-
-    // 初始化 Janus
     $(document).ready(function() {
-        log("正在初始化 Janus Library...");
-        
         Janus.init({
             debug: "all",
             callback: function() {
                 if(!Janus.isWebrtcSupported()) {
-                    log("錯誤：您的瀏覽器不支援 WebRTC");
-                    updateStatus("不支援 WebRTC", "bg-danger");
+                    toastr.error("您的瀏覽器不支援 WebRTC");
                     return;
                 }
-                
-                log("準備連線到: " + SERVER_CONFIG.server);
-                createNewSession();
+                connectJanus();
             }
         });
     });
 
-    function createNewSession() {
+    function connectJanus() {
         janus = new Janus({
             server: SERVER_CONFIG.server,
             iceServers: SERVER_CONFIG.iceServers,
             success: function() {
-                log("✅ 連線 Janus 成功！");
-                updateStatus("已連線", "bg-success");
-                
-                // 掛載 EchoTest 插件
-                janus.attach({
-                    plugin: "janus.plugin.echotest",
-                    opaqueId: "echotest-" + Janus.randomString(12),
-                    success: function(pluginHandle) {
-                        echotest = pluginHandle;
-                        log("✅ EchoTest 插件掛載成功");
-                        $('#start').removeAttr('disabled').click(startEchoTest);
-                        $('#stop').click(stopEchoTest);
-                    },
-                    error: function(error) {
-                        log("❌ 插件掛載失敗: " + error);
-                        updateStatus("插件錯誤", "bg-danger");
-                    },
-                    onmessage: function(msg, jsep) {
-                        if(msg["result"] === "ok") {
-                            log("媒體協商完成，正在等待串流...");
-                        }
-                        
-                        // 處理 JSEP (SDP 交換)
-                        if(jsep) {
-                            log("收到遠端 SDP (Answer)");
-                            echotest.handleRemoteJsep({ jsep: jsep });
-                        }
-                    },
-                    onremotestream: function(stream) {
-                        log("🎥 收到遠端影像串流！");
-                        updateStatus("測試中 (Streaming)", "bg-primary");
-                        Janus.attachMediaStream($('#remotevideo').get(0), stream);
-                        
-                        // 顯示 Bitrate
-                        if(echotest.getBitrate) {
-                            setInterval(function() {
-                                var bitrate = echotest.getBitrate();
-                                $('#bitrate').text(bitrate);
-                            }, 1000);
-                        }
-                    },
-                    oncleanup: function() {
-                        log("串流已清除");
-                        updateStatus("已停止", "bg-secondary");
-                        $('#remotevideo').get(0).srcObject = null;
-                        $('#bitrate').text("0 kbps");
-                    }
-                });
+                toastr.success("已連線到 Janus Gateway");
+                attachSipPlugin();
             },
             error: function(error) {
-                log("❌ 連線失敗: " + error);
-                updateStatus("連線失敗", "bg-danger");
-                // 如果是 CORS 錯誤，提示使用者
+                toastr.error("連線 Janus 失敗: " + error);
+                console.error(error);
+                // 如果是 CORS 錯誤
                 if(error.toString().includes("NetworkError")) {
-                    alert("連線失敗！請檢查您的 Nginx CORS 設定是否允許了此網域。");
+                    alert("CORS 錯誤：請確認 Nginx 設定是否允許此 Domain");
                 }
             },
             destroyed: function() {
-                log("連線已中斷");
                 window.location.reload();
             }
         });
     }
 
-    function startEchoTest() {
-        log("開始發送影音 (Offer)...");
-        $('#start').attr('disabled', true);
-        $('#stop').removeAttr('disabled');
-        
-        var body = { audio: true, video: true };
-        echotest.createOffer({
-            media: { audio: true, video: true }, // 開啟鏡頭麥克風
-            success: function(jsep) {
-                log("發送本地 SDP (Offer)");
-                echotest.send({ message: body, jsep: jsep });
+    function attachSipPlugin() {
+        janus.attach({
+            plugin: "janus.plugin.sip",
+            opaqueId: "sip-" + Janus.randomString(12),
+            success: function(pluginHandle) {
+                siphandle = pluginHandle;
+                console.log("SIP Plugin attached!");
+                $('#btn-register').click(registerSip);
             },
             error: function(error) {
-                log("❌ WebRTC Error: " + JSON.stringify(error));
+                toastr.error("SIP Plugin 掛載失敗");
+            },
+            onmessage: function(msg, jsep) {
+                var event = msg["sip"];
+                console.log("收到訊息:", msg);
+
+                if(event === "registered") {
+                    toastr.success("SIP 註冊成功！");
+                    $('#status').text("已註冊: " + $('#username').val());
+                    $('#register-area').addClass('hidden');
+                    $('#call-area').removeClass('hidden');
+                } else if(event === "calling") {
+                    $('#status').text("正在呼叫...");
+                } else if(event === "incomingcall") {
+                    var caller = msg["result"]["username"];
+                    $('#status').text("來電中...");
+                    $('#caller-id').text(caller);
+                    $('#incoming-area').removeClass('hidden');
+                    document.getElementById('ringtone').play();
+                    
+                    // JSEP 處理 (對方 SDP)
+                    if(jsep) {
+                        siphandle.createAnswer({
+                            jsep: jsep,
+                            media: { audio: true, video: false },
+                            success: function(jsep) {
+                                // 暫存本地 SDP，等使用者按接聽才發送
+                                window.incomingJsep = jsep;
+                            },
+                            error: function(error) { console.error("WebRTC error:", error); }
+                        });
+                    }
+                } else if(event === "accepted") {
+                    $('#status').text("通話中");
+                    $('#btn-call').addClass('hidden');
+                    $('#btn-hangup').removeClass('hidden');
+                    document.getElementById('ringtone').pause();
+                    
+                    // 處理回應的 SDP
+                    if(jsep) {
+                        siphandle.handleRemoteJsep({ jsep: jsep });
+                    }
+                } else if(event === "hangup") {
+                    $('#status').text("通話結束");
+                    resetCallUI();
+                    siphandle.hangup();
+                } else if(event === "registration_failed") {
+                    toastr.error("註冊失敗: " + msg["details"]["note"]);
+                    $('#btn-register').removeAttr('disabled').text("註冊 (Register)");
+                }
+            },
+            onremotestream: function(stream) {
+                console.log("收到遠端音訊");
+                Janus.attachMediaStream($('#remote-audio').get(0), stream);
+            },
+            oncleanup: function() {
+                console.log("Cleanup");
+                resetCallUI();
             }
         });
     }
 
-    function stopEchoTest() {
-        log("停止測試");
-        var body = { request: "disable" }; // 或是直接 hangup
-        if(echotest) echotest.hangup();
+    function registerSip() {
+        var server = $('#sip-server').val();
+        var username = $('#username').val();
+        var password = $('#password').val();
         
-        $('#stop').attr('disabled', true);
-        $('#start').removeAttr('disabled');
+        if(server === "" || username === "") {
+            toastr.warning("請輸入 SIP Server 和 Username");
+            return;
+        }
+
+        // 組合 SIP URI (例如 sip:101@192.168.1.10)
+        // 注意：有些 Server 需要完整的 URI，有些只要 user
+        var sip_uri = "sip:" + username + "@" + server.replace("sip:", "");
+        
+        var register = {
+            request: "register",
+            username: sip_uri,
+            secret: password,
+            proxy: server
+        };
+        
+        siphandle.send({ message: register });
+        $('#btn-register').attr('disabled', true).text("註冊中...");
+    }
+
+    function doCall() {
+        var uri = $('#peer').val();
+        if(uri === "") return;
+        
+        // 如果使用者只輸入號碼，自動補上 Domain
+        if(!uri.includes("sip:")) {
+            var domain = $('#sip-server').val().replace("sip:", "");
+            uri = "sip:" + uri + "@" + domain;
+        }
+
+        siphandle.createOffer({
+            media: { audio: true, video: false },
+            success: function(jsep) {
+                var body = { request: "call", uri: uri };
+                siphandle.send({ message: body, jsep: jsep });
+                $('#status').text("撥號中: " + uri);
+                $('#btn-call').addClass('hidden');
+                $('#btn-hangup').removeClass('hidden');
+            },
+            error: function(error) {
+                toastr.error("WebRTC Error: " + error);
+            }
+        });
+    }
+
+    // 按鈕綁定
+    $('#btn-call').click(doCall);
+    
+    $('#btn-hangup, #btn-reject').click(function() {
+        var hangup = { request: "hangup" };
+        siphandle.send({ message: hangup });
+        siphandle.hangup();
+        resetCallUI();
+    });
+
+    $('#btn-answer').click(function() {
+        document.getElementById('ringtone').pause();
+        $('#incoming-area').addClass('hidden');
+        $('#btn-call').addClass('hidden');
+        $('#btn-hangup').removeClass('hidden');
+        $('#status').text("通話中");
+        
+        // 發送之前準備好的 Answer
+        var body = { request: "accept" };
+        siphandle.send({ message: body, jsep: window.incomingJsep });
+    });
+
+    function resetCallUI() {
+        document.getElementById('ringtone').pause();
+        document.getElementById('ringtone').currentTime = 0;
+        $('#incoming-area').addClass('hidden');
+        $('#btn-hangup').addClass('hidden');
+        $('#btn-call').removeClass('hidden');
+        setTimeout(() => { 
+            if($('#register-area').hasClass('hidden')) $('#status').text("已註冊"); 
+        }, 2000);
     }
 </script>
 
