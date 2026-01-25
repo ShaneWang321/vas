@@ -72,7 +72,8 @@
 				</div>
 				<div class="form-group">
 					<label>SIP Username (Auth User)</label>
-					<input type="text" id="cfg-authUser" class="form-control" placeholder="LY6182.100">
+					<input type="text" id="cfg-authUser" class="form-control" placeholder="LY6182.100"
+						autocomplete="username">
 				</div>
 				<div class="form-group">
 					<label>SIP Password</label>
@@ -96,6 +97,10 @@
 					<label>TURN Server List (JSON格式)</label>
 					<input type="text" id="cfg-turnUrls" class="form-control"
 						placeholder='["turn:www.vas.com.tw:3478?transport=udp"]'>
+				</div>
+				<div class="form-group" style="display: flex; align-items: center; gap: 0.5rem;">
+					<input type="checkbox" id="cfg-forceTurn" style="width: auto;">
+					<label style="margin: 0;">強制使用 TURN Relay (除錯用)</label>
 				</div>
 
 				<div class="modal-actions">

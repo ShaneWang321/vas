@@ -7,10 +7,11 @@ const DEFAULTS = {
     sipIdentity: "sip:LY6182.100@122.147.74.187",
     authUser: "LY6182.100",
     sipPassword: "",
-    displayName: "WebSDK",
+    displayName: "6182",
     callee: "sip:6789@122.147.74.187",
     turnAuthApi: "https://www.vas.com.tw/api/get-turn-credentials",
-    turnUrls: '["turn:www.vas.com.tw:3478?transport=udp", "turn:www.vas.com.tw:3478?transport=tcp"]'
+    turnUrls: '["turn:www.vas.com.tw:3478?transport=udp", "turn:www.vas.com.tw:3478?transport=tcp"]',
+    forceTurn: false
 };
 
 const Settings = {
@@ -58,7 +59,10 @@ const UI = {
     populateForm(data) {
         Object.keys(data).forEach(key => {
             const input = document.getElementById(`cfg-${key}`);
-            if (input) input.value = data[key];
+            if (input) {
+                if (input.type === "checkbox") input.checked = data[key];
+                else input.value = data[key];
+            }
         });
     },
 
@@ -66,7 +70,10 @@ const UI = {
         const data = {};
         Object.keys(DEFAULTS).forEach(key => {
             const input = document.getElementById(`cfg-${key}`);
-            if (input) data[key] = input.value;
+            if (input) {
+                if (input.type === "checkbox") data[key] = input.checked;
+                else data[key] = input.value;
+            }
         });
         return data;
     }
@@ -107,11 +114,15 @@ class JanusSIP {
 
     async start() {
         if (this.isCalling) {
+            console.log("Call in progress, hanging up...");
             this.hangup();
             return;
         }
 
+        this.isCalling = true; // Mark as busy
+        UI.setCallState(true); // Switch button to Hangup state immediately
         UI.updateStatus("正在獲取憑證...", "calling");
+
         const turnCreds = await this.getTurnCredentials();
 
         let iceServers = [];
@@ -151,6 +162,7 @@ class JanusSIP {
         this.janus = new Janus({
             server: this.settings.janusServer,
             iceServers: iceServers,
+            iceTransportPolicy: this.settings.forceTurn ? "relay" : undefined,
             success: () => {
                 UI.updateStatus("已連線 Janus", "registered");
                 this.attachPlugin();
@@ -239,10 +251,6 @@ class JanusSIP {
                 case "accepted":
                     const statusText = result.event === "progress" ? "早媒體 (Progress)" : "通話中";
                     UI.updateStatus(statusText, "incall");
-                    if (result.event === "accepted") {
-                        UI.setCallState(true);
-                        this.isCalling = true;
-                    }
                     if (jsep) {
                         console.log("Handling JSEP for " + result.event);
                         this.sipHandle.handleRemoteJsep({ jsep, error: () => this.hangup() });
