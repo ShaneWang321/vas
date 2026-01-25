@@ -202,7 +202,8 @@
 			setInterval(function () {
 				if (autoCall) {
 					// Check if #login is visible (meaning Plugin Attached) and we haven't registered yet
-					if ((!$('#login').hasClass('hide') && $('#login').is(':visible')) && $('#register').is(':visible') && !$('#register').attr('disabled')) {
+					// Removed $('#register').is(':visible') because we hid the button
+					if ((!$('#login').hasClass('hide') && $('#login').is(':visible')) && !$('#register').attr('disabled')) {
 						$('#status-message').text("Registering...");
 						attemptAutoRegister();
 					}
