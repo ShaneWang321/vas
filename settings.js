@@ -75,4 +75,4 @@ var server = "https://www.vas.com.tw/janus";
 // By default we leave the iceServers variable empty, which again means
 // janus.js will fallback to the Google STUN server by default:
 //
-var iceServers = [{ urls: "turn:www.vas.com.tw:3478", username: "vas", credential: "334130d616de853182f23ea7" }];
+var iceServers = [{ urls: "turn:www.vas.com.tw:3478", username: "admin", credential: "a303be137621794e44fec607" }];
