@@ -5,7 +5,7 @@
 
 var janus = null;
 var sipcall = null;
-var opaqueId = "siptest-"+Janus.randomString(12);
+var opaqueId = "siptest-" + Janus.randomString(12);
 
 var spinner = null;
 
@@ -16,615 +16,620 @@ var masterId = null, helpers = {}, helpersCount = 0;
 var incoming = null;
 
 
-$(document).ready(function() {
+$(document).ready(function () {
 	// Initialize the library (all console debuggers enabled)
-	Janus.init({debug: "all", callback: function() {
-		// Use a button to start the demo
-		$('#start').one('click', function() {
-			$(this).attr('disabled', true).unbind('click');
-			// Make sure the browser supports WebRTC
-			if(!Janus.isWebrtcSupported()) {
-				bootbox.alert("No WebRTC support... ");
-				return;
-			}
-			// Create session
-			janus = new Janus(
-				{
-					server: server,
-					iceServers: iceServers,
-					// Should the Janus API require authentication, you can specify either the API secret or user token here too
-					//		token: "mytoken",
-					//	or
-					//		apisecret: "serversecret",
-					success: function() {
-						// Attach to SIP plugin
-						janus.attach(
-							{
-								plugin: "janus.plugin.sip",
-								opaqueId: opaqueId,
-								success: function(pluginHandle) {
-									$('#details').remove();
-									sipcall = pluginHandle;
-									Janus.log("Plugin attached! (" + sipcall.getPlugin() + ", id=" + sipcall.getId() + ")");
-									// Prepare the username registration
-									$('#sipcall').removeClass('hide').show();
-									$('#login').removeClass('hide').show();
-									$('#registerlist a').unbind('click').click(function() {
-										selectedApproach = $(this).attr("id");
-										$('#registerset').html($(this).html()).parent().removeClass('open');
-										if(selectedApproach === "guest") {
-											$('#password').empty().attr('disabled', true);
-										} else {
-											$('#password').removeAttr('disabled');
-										}
-										switch(selectedApproach) {
-											case "secret":
-												bootbox.alert("Using this approach you'll provide a plain secret to REGISTER");
-												break;
-											case "ha1secret":
-												bootbox.alert("Using this approach might not work with Asterisk because the generated HA1 secret could have the wrong realm");
-												break;
-											case "guest":
-												bootbox.alert("Using this approach you'll try to REGISTER as a guest, that is without providing any secret");
-												break;
-											default:
-												break;
-										}
-										return false;
-									});
-									$('#register').click(registerUsername);
-									$('#server').focus();
-									$('#start').removeAttr('disabled').html("Stop")
-										.click(function() {
-											$(this).attr('disabled', true);
-											janus.destroy();
-										});
-								},
-								error: function(error) {
-									Janus.error("  -- Error attaching plugin...", error);
-									bootbox.alert("  -- Error attaching plugin... " + error);
-								},
-								consentDialog: function(on) {
-									Janus.debug("Consent dialog should be " + (on ? "on" : "off") + " now");
-									if(on) {
-										// Darken screen and show hint
-										$.blockUI({
-											message: '<div><img src="up_arrow.png"/></div>',
-											css: {
-												border: 'none',
-												padding: '15px',
-												backgroundColor: 'transparent',
-												color: '#aaa',
-												top: '10px',
-												left: (navigator.mozGetUserMedia ? '-100px' : '300px')
-											} });
-									} else {
-										// Restore screen
-										$.unblockUI();
-									}
-								},
-								iceState: function(state) {
-									Janus.log("ICE state changed to " + state);
-								},
-								mediaState: function(medium, on) {
-									Janus.log("Janus " + (on ? "started" : "stopped") + " receiving our " + medium);
-								},
-								webrtcState: function(on) {
-									Janus.log("Janus says our WebRTC PeerConnection is " + (on ? "up" : "down") + " now");
-									$("#videoleft").parent().unblock();
-								},
-								onmessage: function(msg, jsep) {
-									Janus.debug(" ::: Got a message :::", msg);
-									// Any error?
-									var error = msg["error"];
-									if(error) {
-										if(!registered) {
-											$('#server').removeAttr('disabled');
-											$('#username').removeAttr('disabled');
-											$('#authuser').removeAttr('disabled');
-											$('#displayname').removeAttr('disabled');
-											$('#password').removeAttr('disabled');
-											$('#register').removeAttr('disabled').click(registerUsername);
-											$('#registerset').removeAttr('disabled');
-										} else {
-											// Reset status
-											sipcall.hangup();
-											$('#dovideo').removeAttr('disabled').val('');
-											$('#peer').removeAttr('disabled').val('');
-											$('#call').removeAttr('disabled').html('Call')
-												.removeClass("btn-danger").addClass("btn-success")
-												.unbind('click').click(doCall);
-										}
-										bootbox.alert(error);
-										return;
-									}
-									var callId = msg["call_id"];
-									var result = msg["result"];
-									if(result && result["event"]) {
-										var event = result["event"];
-										if(event === 'registration_failed') {
-											Janus.warn("Registration failed: " + result["code"] + " " + result["reason"]);
-											$('#server').removeAttr('disabled');
-											$('#username').removeAttr('disabled');
-											$('#authuser').removeAttr('disabled');
-											$('#displayname').removeAttr('disabled');
-											$('#password').removeAttr('disabled');
-											$('#register').removeAttr('disabled').click(registerUsername);
-											$('#registerset').removeAttr('disabled');
-											bootbox.alert(result["code"] + " " + result["reason"]);
-											return;
-										}
-										if(event === 'registered') {
-											Janus.log("Successfully registered as " + result["username"] + "!");
-											$('#you').removeClass('hide').show().text("Registered as '" + result["username"] + "'");
-											// TODO Enable buttons to call now
-											if(!registered) {
-												registered = true;
-												masterId = result["master_id"];
-												$('#server').parent().addClass('hide').hide();
-												$('#authuser').parent().addClass('hide').hide();
-												$('#displayname').parent().addClass('hide').hide();
-												$('#password').parent().addClass('hide').hide();
-												$('#register').parent().addClass('hide').hide();
-												$('#registerset').parent().addClass('hide').hide();
-												$('#username').parent().parent().append(
-													'<button id="addhelper" class="btn btn-xs btn-info pull-right" title="Add a new line">' +
-														'<i class="fa fa-plus"></i>' +
-													'</button>'
-												);
-												$('#addhelper').click(addHelper);
-												$('#phone').removeClass('hide').show();
-												$('#call').unbind('click').click(doCall);
-												$('#peer').focus();
-											}
-										} else if(event === 'calling') {
-											Janus.log("Waiting for the peer to answer...");
-											// TODO Any ringtone?
-											$('#call').removeAttr('disabled').html('Hangup')
-												  .removeClass("btn-success").addClass("btn-danger")
-												  .unbind('click').click(doHangup);
-										} else if(event === 'incomingcall') {
-											Janus.log("Incoming call from " + result["username"] + "!");
-											sipcall.callId = callId;
-											var doAudio = true, doVideo = true;
-											var offerlessInvite = false;
-											if(jsep) {
-												// What has been negotiated?
-												doAudio = (jsep.sdp.indexOf("m=audio ") > -1);
-												doVideo = (jsep.sdp.indexOf("m=video ") > -1);
-												Janus.debug("Audio " + (doAudio ? "has" : "has NOT") + " been negotiated");
-												Janus.debug("Video " + (doVideo ? "has" : "has NOT") + " been negotiated");
+	Janus.init({
+		debug: "all", callback: function () {
+			// Use a button to start the demo
+			$('#start').one('click', function () {
+				$(this).attr('disabled', true).unbind('click');
+				// Make sure the browser supports WebRTC
+				if (!Janus.isWebrtcSupported()) {
+					bootbox.alert("No WebRTC support... ");
+					return;
+				}
+				// Create session
+				Janus.log("Using ICE Servers: ", iceServers);
+				bootbox.alert("ICE Servers Config: " + JSON.stringify(iceServers));
+				janus = new Janus(
+					{
+						server: server,
+						iceServers: iceServers,
+						// Should the Janus API require authentication, you can specify either the API secret or user token here too
+						//		token: "mytoken",
+						//	or
+						//		apisecret: "serversecret",
+						success: function () {
+							// Attach to SIP plugin
+							janus.attach(
+								{
+									plugin: "janus.plugin.sip",
+									opaqueId: opaqueId,
+									success: function (pluginHandle) {
+										$('#details').remove();
+										sipcall = pluginHandle;
+										Janus.log("Plugin attached! (" + sipcall.getPlugin() + ", id=" + sipcall.getId() + ")");
+										// Prepare the username registration
+										$('#sipcall').removeClass('hide').show();
+										$('#login').removeClass('hide').show();
+										$('#registerlist a').unbind('click').click(function () {
+											selectedApproach = $(this).attr("id");
+											$('#registerset').html($(this).html()).parent().removeClass('open');
+											if (selectedApproach === "guest") {
+												$('#password').empty().attr('disabled', true);
 											} else {
-												Janus.log("This call doesn't contain an offer... we'll need to provide one ourselves");
-												offerlessInvite = true;
-												// In case you want to offer video when reacting to an offerless call, set this to true
-												doVideo = false;
+												$('#password').removeAttr('disabled');
 											}
-											// Is this the result of a transfer?
-											var transfer = "";
-											var referredBy = result["referred_by"];
-											if(referredBy) {
-												transfer = " (referred by " + referredBy + ")";
-												transfer = transfer.replace(new RegExp('<', 'g'), '&lt');
-												transfer = transfer.replace(new RegExp('>', 'g'), '&gt');
+											switch (selectedApproach) {
+												case "secret":
+													bootbox.alert("Using this approach you'll provide a plain secret to REGISTER");
+													break;
+												case "ha1secret":
+													bootbox.alert("Using this approach might not work with Asterisk because the generated HA1 secret could have the wrong realm");
+													break;
+												case "guest":
+													bootbox.alert("Using this approach you'll try to REGISTER as a guest, that is without providing any secret");
+													break;
+												default:
+													break;
 											}
-											// Any security offered? A missing "srtp" attribute means plain RTP
-											var rtpType = "";
-											var srtp = result["srtp"];
-											if(srtp === "sdes_optional")
-												rtpType = " (SDES-SRTP offered)";
-											else if(srtp === "sdes_mandatory")
-												rtpType = " (SDES-SRTP mandatory)";
-											// Notify user
-											bootbox.hideAll();
-											var extra = "";
-											if(offerlessInvite)
-												extra = " (no SDP offer provided)"
-											incoming = bootbox.dialog({
-												message: "Incoming call from " + result["username"] + "!" + transfer + rtpType + extra,
-												title: "Incoming call",
-												closeButton: false,
-												buttons: {
-													success: {
-														label: "Answer",
-														className: "btn-success",
-														callback: function() {
-															incoming = null;
-															$('#peer').val(result["username"]).attr('disabled', true);
-															// Notice that we can only answer if we got an offer: if this was
-															// an offerless call, we'll need to create an offer ourselves
-															var sipcallAction = (offerlessInvite ? sipcall.createOffer : sipcall.createAnswer);
-															sipcallAction(
-																{
-																	jsep: jsep,
-																	media: { audio: doAudio, video: doVideo },
-																	success: function(jsep) {
-																		Janus.debug("Got SDP " + jsep.type + "! audio=" + doAudio + ", video=" + doVideo + ":", jsep);
-																		var body = { request: "accept" };
-																		// Note: as with "call", you can add a "srtp" attribute to
-																		// negotiate/mandate SDES support for this incoming call.
-																		// The default behaviour is to automatically use it if
-																		// the caller negotiated it, but you may choose to require
-																		// SDES support by setting "srtp" to "sdes_mandatory", e.g.:
-																		//		var body = { request: "accept", srtp: "sdes_mandatory" };
-																		// This way you'll tell the plugin to accept the call, but ONLY
-																		// if SDES is available, and you don't want plain RTP. If it
-																		// is not available, you'll get an error (452) back. You can
-																		// also specify the SRTP profile to negotiate by setting the
-																		// "srtp_profile" property accordingly (the default if not
-																		// set in the request is "AES_CM_128_HMAC_SHA1_80")
-																		// Note 2: by default, the SIP plugin auto-answers incoming
-																		// re-INVITEs, without involving the browser/client: this is
-																		// for backwards compatibility with older Janus clients that
-																		// may not be able to handle them. If you want to receive
-																		// re-INVITES to handle them yourself, specify it here, e.g.:
-																		//		body["autoaccept_reinvites"] = false;
-																		sipcall.send({ message: body, jsep: jsep });
-																		$('#call').removeAttr('disabled').html('Hangup')
-																			.removeClass("btn-success").addClass("btn-danger")
-																			.unbind('click').click(doHangup);
-																	},
-																	error: function(error) {
-																		Janus.error("WebRTC error:", error);
-																		bootbox.alert("WebRTC error... " + error.message);
-																		// Don't keep the caller waiting any longer, but use a 480 instead of the default 486 to clarify the cause
-																		var body = { request: "decline", code: 480 };
-																		sipcall.send({ message: body });
-																	}
-																});
-														}
-													},
-													danger: {
-														label: "Decline",
-														className: "btn-danger",
-														callback: function() {
-															incoming = null;
-															var body = { request: "decline" };
-															sipcall.send({ message: body });
-														}
-													}
+											return false;
+										});
+										$('#register').click(registerUsername);
+										$('#server').focus();
+										$('#start').removeAttr('disabled').html("Stop")
+											.click(function () {
+												$(this).attr('disabled', true);
+												janus.destroy();
+											});
+									},
+									error: function (error) {
+										Janus.error("  -- Error attaching plugin...", error);
+										bootbox.alert("  -- Error attaching plugin... " + error);
+									},
+									consentDialog: function (on) {
+										Janus.debug("Consent dialog should be " + (on ? "on" : "off") + " now");
+										if (on) {
+											// Darken screen and show hint
+											$.blockUI({
+												message: '<div><img src="up_arrow.png"/></div>',
+												css: {
+													border: 'none',
+													padding: '15px',
+													backgroundColor: 'transparent',
+													color: '#aaa',
+													top: '10px',
+													left: (navigator.mozGetUserMedia ? '-100px' : '300px')
 												}
 											});
-										} else if(event === 'accepting') {
-											// Response to an offerless INVITE, let's wait for an 'accepted'
-										} else if(event === 'progress') {
-											Janus.log("There's early media from " + result["username"] + ", wairing for the call!", jsep);
-											// Call can start already: handle the remote answer
-											if(jsep) {
-												sipcall.handleRemoteJsep({ jsep: jsep, error: doHangup });
+										} else {
+											// Restore screen
+											$.unblockUI();
+										}
+									},
+									iceState: function (state) {
+										Janus.log("ICE state changed to " + state);
+									},
+									mediaState: function (medium, on) {
+										Janus.log("Janus " + (on ? "started" : "stopped") + " receiving our " + medium);
+									},
+									webrtcState: function (on) {
+										Janus.log("Janus says our WebRTC PeerConnection is " + (on ? "up" : "down") + " now");
+										$("#videoleft").parent().unblock();
+									},
+									onmessage: function (msg, jsep) {
+										Janus.debug(" ::: Got a message :::", msg);
+										// Any error?
+										var error = msg["error"];
+										if (error) {
+											if (!registered) {
+												$('#server').removeAttr('disabled');
+												$('#username').removeAttr('disabled');
+												$('#authuser').removeAttr('disabled');
+												$('#displayname').removeAttr('disabled');
+												$('#password').removeAttr('disabled');
+												$('#register').removeAttr('disabled').click(registerUsername);
+												$('#registerset').removeAttr('disabled');
+											} else {
+												// Reset status
+												sipcall.hangup();
+												$('#dovideo').removeAttr('disabled').val('');
+												$('#peer').removeAttr('disabled').val('');
+												$('#call').removeAttr('disabled').html('Call')
+													.removeClass("btn-danger").addClass("btn-success")
+													.unbind('click').click(doCall);
 											}
-											toastr.info("Early media...");
-										} else if(event === 'accepted') {
-											Janus.log(result["username"] + " accepted the call!", jsep);
-											// Call can start, now: handle the remote answer
-											if(jsep) {
-												sipcall.handleRemoteJsep({ jsep: jsep, error: doHangup });
+											bootbox.alert(error);
+											return;
+										}
+										var callId = msg["call_id"];
+										var result = msg["result"];
+										if (result && result["event"]) {
+											var event = result["event"];
+											if (event === 'registration_failed') {
+												Janus.warn("Registration failed: " + result["code"] + " " + result["reason"]);
+												$('#server').removeAttr('disabled');
+												$('#username').removeAttr('disabled');
+												$('#authuser').removeAttr('disabled');
+												$('#displayname').removeAttr('disabled');
+												$('#password').removeAttr('disabled');
+												$('#register').removeAttr('disabled').click(registerUsername);
+												$('#registerset').removeAttr('disabled');
+												bootbox.alert(result["code"] + " " + result["reason"]);
+												return;
 											}
-											toastr.success("Call accepted!");
-											sipcall.callId = callId;
-										} else if(event === 'updatingcall') {
-											// We got a re-INVITE: while we may prompt the user (e.g.,
-											// to notify about media changes), to keep things simple
-											// we just accept the update and send an answer right away
-											Janus.log("Got re-INVITE");
-											var doAudio = (jsep.sdp.indexOf("m=audio ") > -1),
-												doVideo = (jsep.sdp.indexOf("m=video ") > -1);
-											sipcall.createAnswer(
-												{
-													jsep: jsep,
-													media: { audio: doAudio, video: doVideo },
-													success: function(jsep) {
-														Janus.debug("Got SDP " + jsep.type + "! audio=" + doAudio + ", video=" + doVideo + ":", jsep);
-														var body = { request: "update" };
-														sipcall.send({ message: body, jsep: jsep });
-													},
-													error: function(error) {
-														Janus.error("WebRTC error:", error);
-														bootbox.alert("WebRTC error... " + error.message);
-													}
-												});
-										} else if(event === 'message') {
-											// We got a MESSAGE
-											var sender = result["displayname"] ? result["displayname"] : result["sender"];
-											var content = result["content"];
-											content = content.replace(new RegExp('<', 'g'), '&lt');
-											content = content.replace(new RegExp('>', 'g'), '&gt');
-											toastr.success(content, "Message from " + sender);
-										} else if(event === 'info') {
-											// We got an INFO
-											var sender = result["displayname"] ? result["displayname"] : result["sender"];
-											var content = result["content"];
-											content = content.replace(new RegExp('<', 'g'), '&lt');
-											content = content.replace(new RegExp('>', 'g'), '&gt');
-											toastr.info(content, "Info from " + sender);
-										} else if(event === 'notify') {
-											// We got a NOTIFY
-											var notify = result["notify"];
-											var content = result["content"];
-											toastr.info(content, "Notify (" + notify + ")");
-										} else if(event === 'transfer') {
-											// We're being asked to transfer the call, ask the user what to do
-											var referTo = result["refer_to"];
-											var referredBy = result["referred_by"] ? result["referred_by"] : "an unknown party";
-											var referId = result["refer_id"];
-											var replaces = result["replaces"];
-											var extra = ("referred by " + referredBy);
-											if(replaces)
-												extra += (", replaces call-ID " + replaces);
-											extra = extra.replace(new RegExp('<', 'g'), '&lt');
-											extra = extra.replace(new RegExp('>', 'g'), '&gt');
-											bootbox.confirm("Transfer the call to " + referTo + "? (" + extra + ")",
-												function(result) {
-													if(result) {
-														// Call the person we're being transferred to
-														if(!sipcall.webrtcStuff.pc) {
-															// Do it here
-															$('#peer').val(referTo).attr('disabled', true);
-															actuallyDoCall(sipcall, referTo, false, referId);
-														} else {
-															// We're in a call already, use a helper
-															var h = -1;
-															if(Object.keys(helpers).length > 0) {
-																// See if any of the helpers if available
-																for(var i in helpers) {
-																	if(!helpers[i].sipcall.webrtcStuff.pc) {
-																		h = parseInt(i);
-																		break;
-																	}
-																}
+											if (event === 'registered') {
+												Janus.log("Successfully registered as " + result["username"] + "!");
+												$('#you').removeClass('hide').show().text("Registered as '" + result["username"] + "'");
+												// TODO Enable buttons to call now
+												if (!registered) {
+													registered = true;
+													masterId = result["master_id"];
+													$('#server').parent().addClass('hide').hide();
+													$('#authuser').parent().addClass('hide').hide();
+													$('#displayname').parent().addClass('hide').hide();
+													$('#password').parent().addClass('hide').hide();
+													$('#register').parent().addClass('hide').hide();
+													$('#registerset').parent().addClass('hide').hide();
+													$('#username').parent().parent().append(
+														'<button id="addhelper" class="btn btn-xs btn-info pull-right" title="Add a new line">' +
+														'<i class="fa fa-plus"></i>' +
+														'</button>'
+													);
+													$('#addhelper').click(addHelper);
+													$('#phone').removeClass('hide').show();
+													$('#call').unbind('click').click(doCall);
+													$('#peer').focus();
+												}
+											} else if (event === 'calling') {
+												Janus.log("Waiting for the peer to answer...");
+												// TODO Any ringtone?
+												$('#call').removeAttr('disabled').html('Hangup')
+													.removeClass("btn-success").addClass("btn-danger")
+													.unbind('click').click(doHangup);
+											} else if (event === 'incomingcall') {
+												Janus.log("Incoming call from " + result["username"] + "!");
+												sipcall.callId = callId;
+												var doAudio = true, doVideo = true;
+												var offerlessInvite = false;
+												if (jsep) {
+													// What has been negotiated?
+													doAudio = (jsep.sdp.indexOf("m=audio ") > -1);
+													doVideo = (jsep.sdp.indexOf("m=video ") > -1);
+													Janus.debug("Audio " + (doAudio ? "has" : "has NOT") + " been negotiated");
+													Janus.debug("Video " + (doVideo ? "has" : "has NOT") + " been negotiated");
+												} else {
+													Janus.log("This call doesn't contain an offer... we'll need to provide one ourselves");
+													offerlessInvite = true;
+													// In case you want to offer video when reacting to an offerless call, set this to true
+													doVideo = false;
+												}
+												// Is this the result of a transfer?
+												var transfer = "";
+												var referredBy = result["referred_by"];
+												if (referredBy) {
+													transfer = " (referred by " + referredBy + ")";
+													transfer = transfer.replace(new RegExp('<', 'g'), '&lt');
+													transfer = transfer.replace(new RegExp('>', 'g'), '&gt');
+												}
+												// Any security offered? A missing "srtp" attribute means plain RTP
+												var rtpType = "";
+												var srtp = result["srtp"];
+												if (srtp === "sdes_optional")
+													rtpType = " (SDES-SRTP offered)";
+												else if (srtp === "sdes_mandatory")
+													rtpType = " (SDES-SRTP mandatory)";
+												// Notify user
+												bootbox.hideAll();
+												var extra = "";
+												if (offerlessInvite)
+													extra = " (no SDP offer provided)"
+												incoming = bootbox.dialog({
+													message: "Incoming call from " + result["username"] + "!" + transfer + rtpType + extra,
+													title: "Incoming call",
+													closeButton: false,
+													buttons: {
+														success: {
+															label: "Answer",
+															className: "btn-success",
+															callback: function () {
+																incoming = null;
+																$('#peer').val(result["username"]).attr('disabled', true);
+																// Notice that we can only answer if we got an offer: if this was
+																// an offerless call, we'll need to create an offer ourselves
+																var sipcallAction = (offerlessInvite ? sipcall.createOffer : sipcall.createAnswer);
+																sipcallAction(
+																	{
+																		jsep: jsep,
+																		media: { audio: doAudio, video: doVideo },
+																		success: function (jsep) {
+																			Janus.debug("Got SDP " + jsep.type + "! audio=" + doAudio + ", video=" + doVideo + ":", jsep);
+																			var body = { request: "accept" };
+																			// Note: as with "call", you can add a "srtp" attribute to
+																			// negotiate/mandate SDES support for this incoming call.
+																			// The default behaviour is to automatically use it if
+																			// the caller negotiated it, but you may choose to require
+																			// SDES support by setting "srtp" to "sdes_mandatory", e.g.:
+																			//		var body = { request: "accept", srtp: "sdes_mandatory" };
+																			// This way you'll tell the plugin to accept the call, but ONLY
+																			// if SDES is available, and you don't want plain RTP. If it
+																			// is not available, you'll get an error (452) back. You can
+																			// also specify the SRTP profile to negotiate by setting the
+																			// "srtp_profile" property accordingly (the default if not
+																			// set in the request is "AES_CM_128_HMAC_SHA1_80")
+																			// Note 2: by default, the SIP plugin auto-answers incoming
+																			// re-INVITEs, without involving the browser/client: this is
+																			// for backwards compatibility with older Janus clients that
+																			// may not be able to handle them. If you want to receive
+																			// re-INVITES to handle them yourself, specify it here, e.g.:
+																			//		body["autoaccept_reinvites"] = false;
+																			sipcall.send({ message: body, jsep: jsep });
+																			$('#call').removeAttr('disabled').html('Hangup')
+																				.removeClass("btn-success").addClass("btn-danger")
+																				.unbind('click').click(doHangup);
+																		},
+																		error: function (error) {
+																			Janus.error("WebRTC error:", error);
+																			bootbox.alert("WebRTC error... " + error.message);
+																			// Don't keep the caller waiting any longer, but use a 480 instead of the default 486 to clarify the cause
+																			var body = { request: "decline", code: 480 };
+																			sipcall.send({ message: body });
+																		}
+																	});
 															}
-															if(h !== -1) {
-																// Do in this helper
-																$('#peer' + h).val(referTo).attr('disabled', true);
-																actuallyDoCall(helpers[h].sipcall, referTo, false, referId);
-															} else {
-																// Create a new helper
-																addHelper(function(id) {
-																	// Do it here
-																	$('#peer' + id).val(referTo).attr('disabled', true);
-																	actuallyDoCall(helpers[id].sipcall, referTo, false, referId);
-																});
+														},
+														danger: {
+															label: "Decline",
+															className: "btn-danger",
+															callback: function () {
+																incoming = null;
+																var body = { request: "decline" };
+																sipcall.send({ message: body });
 															}
 														}
-													} else {
-														// We're rejecting the transfer
-														var body = { request: "decline", refer_id: referId };
-														sipcall.send({ message: body });
 													}
 												});
-										} else if(event === 'hangup') {
-											if(incoming != null) {
-												incoming.modal('hide');
-												incoming = null;
-											}
-											Janus.log("Call hung up (" + result["code"] + " " + result["reason"] + ")!");
-											bootbox.alert(result["code"] + " " + result["reason"]);
-											// Reset status
-											sipcall.hangup();
-											$('#dovideo').removeAttr('disabled').val('');
-											$('#peer').removeAttr('disabled').val('');
-											$('#call').removeAttr('disabled').html('Call')
-												.removeClass("btn-danger").addClass("btn-success")
-												.unbind('click').click(doCall);
-										} else if(event === 'messagedelivery') {
-											// message delivery status
-											let reason = result["reason"];
-											let code = result["code"];
-											let callid = msg['call_id'];
-											if (code == 200) {
-												toastr.success(`${callid} Delivery Status: ${code} ${reason}`);
-											} else {
-												toastr.error(`${callid} Delivery Status: ${code} ${reason}`);
+											} else if (event === 'accepting') {
+												// Response to an offerless INVITE, let's wait for an 'accepted'
+											} else if (event === 'progress') {
+												Janus.log("There's early media from " + result["username"] + ", wairing for the call!", jsep);
+												// Call can start already: handle the remote answer
+												if (jsep) {
+													sipcall.handleRemoteJsep({ jsep: jsep, error: doHangup });
+												}
+												toastr.info("Early media...");
+											} else if (event === 'accepted') {
+												Janus.log(result["username"] + " accepted the call!", jsep);
+												// Call can start, now: handle the remote answer
+												if (jsep) {
+													sipcall.handleRemoteJsep({ jsep: jsep, error: doHangup });
+												}
+												toastr.success("Call accepted!");
+												sipcall.callId = callId;
+											} else if (event === 'updatingcall') {
+												// We got a re-INVITE: while we may prompt the user (e.g.,
+												// to notify about media changes), to keep things simple
+												// we just accept the update and send an answer right away
+												Janus.log("Got re-INVITE");
+												var doAudio = (jsep.sdp.indexOf("m=audio ") > -1),
+													doVideo = (jsep.sdp.indexOf("m=video ") > -1);
+												sipcall.createAnswer(
+													{
+														jsep: jsep,
+														media: { audio: doAudio, video: doVideo },
+														success: function (jsep) {
+															Janus.debug("Got SDP " + jsep.type + "! audio=" + doAudio + ", video=" + doVideo + ":", jsep);
+															var body = { request: "update" };
+															sipcall.send({ message: body, jsep: jsep });
+														},
+														error: function (error) {
+															Janus.error("WebRTC error:", error);
+															bootbox.alert("WebRTC error... " + error.message);
+														}
+													});
+											} else if (event === 'message') {
+												// We got a MESSAGE
+												var sender = result["displayname"] ? result["displayname"] : result["sender"];
+												var content = result["content"];
+												content = content.replace(new RegExp('<', 'g'), '&lt');
+												content = content.replace(new RegExp('>', 'g'), '&gt');
+												toastr.success(content, "Message from " + sender);
+											} else if (event === 'info') {
+												// We got an INFO
+												var sender = result["displayname"] ? result["displayname"] : result["sender"];
+												var content = result["content"];
+												content = content.replace(new RegExp('<', 'g'), '&lt');
+												content = content.replace(new RegExp('>', 'g'), '&gt');
+												toastr.info(content, "Info from " + sender);
+											} else if (event === 'notify') {
+												// We got a NOTIFY
+												var notify = result["notify"];
+												var content = result["content"];
+												toastr.info(content, "Notify (" + notify + ")");
+											} else if (event === 'transfer') {
+												// We're being asked to transfer the call, ask the user what to do
+												var referTo = result["refer_to"];
+												var referredBy = result["referred_by"] ? result["referred_by"] : "an unknown party";
+												var referId = result["refer_id"];
+												var replaces = result["replaces"];
+												var extra = ("referred by " + referredBy);
+												if (replaces)
+													extra += (", replaces call-ID " + replaces);
+												extra = extra.replace(new RegExp('<', 'g'), '&lt');
+												extra = extra.replace(new RegExp('>', 'g'), '&gt');
+												bootbox.confirm("Transfer the call to " + referTo + "? (" + extra + ")",
+													function (result) {
+														if (result) {
+															// Call the person we're being transferred to
+															if (!sipcall.webrtcStuff.pc) {
+																// Do it here
+																$('#peer').val(referTo).attr('disabled', true);
+																actuallyDoCall(sipcall, referTo, false, referId);
+															} else {
+																// We're in a call already, use a helper
+																var h = -1;
+																if (Object.keys(helpers).length > 0) {
+																	// See if any of the helpers if available
+																	for (var i in helpers) {
+																		if (!helpers[i].sipcall.webrtcStuff.pc) {
+																			h = parseInt(i);
+																			break;
+																		}
+																	}
+																}
+																if (h !== -1) {
+																	// Do in this helper
+																	$('#peer' + h).val(referTo).attr('disabled', true);
+																	actuallyDoCall(helpers[h].sipcall, referTo, false, referId);
+																} else {
+																	// Create a new helper
+																	addHelper(function (id) {
+																		// Do it here
+																		$('#peer' + id).val(referTo).attr('disabled', true);
+																		actuallyDoCall(helpers[id].sipcall, referTo, false, referId);
+																	});
+																}
+															}
+														} else {
+															// We're rejecting the transfer
+															var body = { request: "decline", refer_id: referId };
+															sipcall.send({ message: body });
+														}
+													});
+											} else if (event === 'hangup') {
+												if (incoming != null) {
+													incoming.modal('hide');
+													incoming = null;
+												}
+												Janus.log("Call hung up (" + result["code"] + " " + result["reason"] + ")!");
+												bootbox.alert(result["code"] + " " + result["reason"]);
+												// Reset status
+												sipcall.hangup();
+												$('#dovideo').removeAttr('disabled').val('');
+												$('#peer').removeAttr('disabled').val('');
+												$('#call').removeAttr('disabled').html('Call')
+													.removeClass("btn-danger").addClass("btn-success")
+													.unbind('click').click(doCall);
+											} else if (event === 'messagedelivery') {
+												// message delivery status
+												let reason = result["reason"];
+												let code = result["code"];
+												let callid = msg['call_id'];
+												if (code == 200) {
+													toastr.success(`${callid} Delivery Status: ${code} ${reason}`);
+												} else {
+													toastr.error(`${callid} Delivery Status: ${code} ${reason}`);
+												}
 											}
 										}
-									}
-								},
-								onlocalstream: function(stream) {
-									Janus.debug(" ::: Got a local stream :::", stream);
-									$('#videos').removeClass('hide').show();
-									if($('#myvideo').length === 0)
-										$('#videoleft').append('<video class="rounded centered" id="myvideo" width="100%" height="100%" autoplay playsinline muted="muted"/>');
-									Janus.attachMediaStream($('#myvideo').get(0), stream);
-									$("#myvideo").get(0).muted = "muted";
-									if(sipcall.webrtcStuff.pc.iceConnectionState !== "completed" &&
+									},
+									onlocalstream: function (stream) {
+										Janus.debug(" ::: Got a local stream :::", stream);
+										$('#videos').removeClass('hide').show();
+										if ($('#myvideo').length === 0)
+											$('#videoleft').append('<video class="rounded centered" id="myvideo" width="100%" height="100%" autoplay playsinline muted="muted"/>');
+										Janus.attachMediaStream($('#myvideo').get(0), stream);
+										$("#myvideo").get(0).muted = "muted";
+										if (sipcall.webrtcStuff.pc.iceConnectionState !== "completed" &&
 											sipcall.webrtcStuff.pc.iceConnectionState !== "connected") {
-										$("#videoleft").parent().block({
-											message: '<b>Calling...</b>',
-											css: {
-												border: 'none',
-												backgroundColor: 'transparent',
-												color: 'white'
+											$("#videoleft").parent().block({
+												message: '<b>Calling...</b>',
+												css: {
+													border: 'none',
+													backgroundColor: 'transparent',
+													color: 'white'
+												}
+											});
+											// No remote video yet
+											$('#videoright').append('<video class="rounded centered" id="waitingvideo" width="100%" height="100%" />');
+											if (spinner == null) {
+												var target = document.getElementById('videoright');
+												spinner = new Spinner({ top: 100 }).spin(target);
+											} else {
+												spinner.spin();
 											}
-										});
-										// No remote video yet
-										$('#videoright').append('<video class="rounded centered" id="waitingvideo" width="100%" height="100%" />');
-										if(spinner == null) {
-											var target = document.getElementById('videoright');
-											spinner = new Spinner({top:100}).spin(target);
-										} else {
-											spinner.spin();
 										}
-									}
-									var videoTracks = stream.getVideoTracks();
-									if(!videoTracks || videoTracks.length === 0) {
-										// No webcam
-										$('#myvideo').hide();
-										if($('#videoleft .no-video-container').length === 0) {
-											$('#videoleft').append(
-												'<div class="no-video-container">' +
+										var videoTracks = stream.getVideoTracks();
+										if (!videoTracks || videoTracks.length === 0) {
+											// No webcam
+											$('#myvideo').hide();
+											if ($('#videoleft .no-video-container').length === 0) {
+												$('#videoleft').append(
+													'<div class="no-video-container">' +
 													'<i class="fa fa-video-camera fa-5 no-video-icon"></i>' +
 													'<span class="no-video-text">No webcam available</span>' +
-												'</div>');
+													'</div>');
+											}
+										} else {
+											$('#videoleft .no-video-container').remove();
+											$('#myvideo').removeClass('hide').show();
 										}
-									} else {
-										$('#videoleft .no-video-container').remove();
-										$('#myvideo').removeClass('hide').show();
-									}
-								},
-								onremotestream: function(stream) {
-									Janus.debug(" ::: Got a remote stream :::", stream);
-									if($('#remotevideo').length === 0) {
-										$('#videoright').parent().find('h3').html(
-											'Send DTMF: <span id="dtmf" class="btn-group btn-group-xs"></span>' +
-											'<span id="ctrls" class="pull-right btn-group btn-group-xs">' +
+									},
+									onremotestream: function (stream) {
+										Janus.debug(" ::: Got a remote stream :::", stream);
+										if ($('#remotevideo').length === 0) {
+											$('#videoright').parent().find('h3').html(
+												'Send DTMF: <span id="dtmf" class="btn-group btn-group-xs"></span>' +
+												'<span id="ctrls" class="pull-right btn-group btn-group-xs">' +
 												'<button id="msg" title="Send message" class="btn btn-info"><i class="fa fa-envelope"></i></button>' +
 												'<button id="info" title="Send INFO" class="btn btn-info"><i class="fa fa-info"></i></button>' +
 												'<button id="transfer" title="Transfer call" class="btn btn-info"><i class="fa fa-mail-forward"></i></button>' +
-											'</span>');
-										$('#videoright').append(
-											'<video class="rounded centered hide" id="remotevideo" width="100%" height="100%" autoplay playsinline/>');
-										for(var i=0; i<12; i++) {
-											if(i<10)
-												$('#dtmf').append('<button class="btn btn-info dtmf">' + i + '</button>');
-											else if(i == 10)
-												$('#dtmf').append('<button class="btn btn-info dtmf">#</button>');
-											else if(i == 11)
-												$('#dtmf').append('<button class="btn btn-info dtmf">*</button>');
-										}
-										$('.dtmf').click(function() {
-											// Send DTMF tone (inband)
-											sipcall.dtmf({dtmf: { tones: $(this).text()}});
-											// Notice you can also send DTMF tones using SIP INFO
-											// 		sipcall.send({ message: { request: "dtmf_info", digit: $(this).text() }});
-										});
-										$('#msg').click(function() {
-											bootbox.prompt("Insert message to send", function(result) {
-												if(result && result !== '') {
-													// Send the message
-													var msg = { request: "message", content: result };
-													sipcall.send({ message: msg });
-												}
-											});
-										});
-										$('#info').click(function() {
-											bootbox.dialog({
-												message: 'Type: <input class="form-control" type="text" id="type" placeholder="e.g., application/xml">' +
-													'<br/>Content: <input class="form-control" type="text" id="content" placeholder="e.g., <message>hi</message>">',
-												title: "Insert the type and content to send",
-												buttons: {
-													cancel: {
-														label: "Cancel",
-														className: "btn-default",
-														callback: function() {
-															// Do nothing
-														}
-													},
-													ok: {
-														label: "OK",
-														className: "btn-primary",
-														callback: function() {
-															// Send the INFO
-															var type = $('#type').val();
-															var content = $('#content').val();
-															if(type === '' || content === '')
-																return;
-															var msg = { request: "info", type: type, content: content };
-															sipcall.send({ message: msg });
-														}
-													}
-												}
-											});
-										});
-										$('#transfer').click(function() {
-											bootbox.dialog({
-												message: '<input class="form-control" type="text" id="transferto" placeholder="e.g., sip:goofy@example.com">',
-												title: "Insert the address to transfer the call to",
-												buttons: {
-													cancel: {
-														label: "Cancel",
-														className: "btn-default",
-														callback: function() {
-															// Do nothing
-														}
-													},
-													blind: {
-														label: "Blind transfer",
-														className: "btn-info",
-														callback: function() {
-															// Start a blind transfer
-															var address = $('#transferto').val();
-															if(address === '')
-																return;
-															var msg = { request: "transfer", uri: address };
-															sipcall.send({ message: msg });
-														}
-													},
-													attended: {
-														label: "Attended transfer",
-														className: "btn-primary",
-														callback: function() {
-															// Start an attended transfer
-															var address = $('#transferto').val();
-															if(address === '')
-																return;
-															// Add the call-id to replace to the transfer
-															var msg = { request: "transfer", uri: address, replace: sipcall.callId };
-															sipcall.send({ message: msg });
-														}
-													}
-												}
-											});
-										});
-										// Show the peer and hide the spinner when we get a playing event
-										$("#remotevideo").bind("playing", function () {
-											$('#waitingvideo').remove();
-											if(this.videoWidth)
-												$('#remotevideo').removeClass('hide').show();
-											if(spinner)
-												spinner.stop();
-											spinner = null;
-										});
-									}
-									Janus.attachMediaStream($('#remotevideo').get(0), stream);
-									var videoTracks = stream.getVideoTracks();
-									if(!videoTracks || videoTracks.length === 0) {
-										// No remote video
-										$('#remotevideo').hide();
-										if($('#videoright .no-video-container').length === 0) {
+												'</span>');
 											$('#videoright').append(
-												'<div class="no-video-container">' +
+												'<video class="rounded centered hide" id="remotevideo" width="100%" height="100%" autoplay playsinline/>');
+											for (var i = 0; i < 12; i++) {
+												if (i < 10)
+													$('#dtmf').append('<button class="btn btn-info dtmf">' + i + '</button>');
+												else if (i == 10)
+													$('#dtmf').append('<button class="btn btn-info dtmf">#</button>');
+												else if (i == 11)
+													$('#dtmf').append('<button class="btn btn-info dtmf">*</button>');
+											}
+											$('.dtmf').click(function () {
+												// Send DTMF tone (inband)
+												sipcall.dtmf({ dtmf: { tones: $(this).text() } });
+												// Notice you can also send DTMF tones using SIP INFO
+												// 		sipcall.send({ message: { request: "dtmf_info", digit: $(this).text() }});
+											});
+											$('#msg').click(function () {
+												bootbox.prompt("Insert message to send", function (result) {
+													if (result && result !== '') {
+														// Send the message
+														var msg = { request: "message", content: result };
+														sipcall.send({ message: msg });
+													}
+												});
+											});
+											$('#info').click(function () {
+												bootbox.dialog({
+													message: 'Type: <input class="form-control" type="text" id="type" placeholder="e.g., application/xml">' +
+														'<br/>Content: <input class="form-control" type="text" id="content" placeholder="e.g., <message>hi</message>">',
+													title: "Insert the type and content to send",
+													buttons: {
+														cancel: {
+															label: "Cancel",
+															className: "btn-default",
+															callback: function () {
+																// Do nothing
+															}
+														},
+														ok: {
+															label: "OK",
+															className: "btn-primary",
+															callback: function () {
+																// Send the INFO
+																var type = $('#type').val();
+																var content = $('#content').val();
+																if (type === '' || content === '')
+																	return;
+																var msg = { request: "info", type: type, content: content };
+																sipcall.send({ message: msg });
+															}
+														}
+													}
+												});
+											});
+											$('#transfer').click(function () {
+												bootbox.dialog({
+													message: '<input class="form-control" type="text" id="transferto" placeholder="e.g., sip:goofy@example.com">',
+													title: "Insert the address to transfer the call to",
+													buttons: {
+														cancel: {
+															label: "Cancel",
+															className: "btn-default",
+															callback: function () {
+																// Do nothing
+															}
+														},
+														blind: {
+															label: "Blind transfer",
+															className: "btn-info",
+															callback: function () {
+																// Start a blind transfer
+																var address = $('#transferto').val();
+																if (address === '')
+																	return;
+																var msg = { request: "transfer", uri: address };
+																sipcall.send({ message: msg });
+															}
+														},
+														attended: {
+															label: "Attended transfer",
+															className: "btn-primary",
+															callback: function () {
+																// Start an attended transfer
+																var address = $('#transferto').val();
+																if (address === '')
+																	return;
+																// Add the call-id to replace to the transfer
+																var msg = { request: "transfer", uri: address, replace: sipcall.callId };
+																sipcall.send({ message: msg });
+															}
+														}
+													}
+												});
+											});
+											// Show the peer and hide the spinner when we get a playing event
+											$("#remotevideo").bind("playing", function () {
+												$('#waitingvideo').remove();
+												if (this.videoWidth)
+													$('#remotevideo').removeClass('hide').show();
+												if (spinner)
+													spinner.stop();
+												spinner = null;
+											});
+										}
+										Janus.attachMediaStream($('#remotevideo').get(0), stream);
+										var videoTracks = stream.getVideoTracks();
+										if (!videoTracks || videoTracks.length === 0) {
+											// No remote video
+											$('#remotevideo').hide();
+											if ($('#videoright .no-video-container').length === 0) {
+												$('#videoright').append(
+													'<div class="no-video-container">' +
 													'<i class="fa fa-video-camera fa-5 no-video-icon"></i>' +
 													'<span class="no-video-text">No remote video available</span>' +
-												'</div>');
+													'</div>');
+											}
+										} else {
+											$('#videoright .no-video-container').remove();
+											$('#remotevideo').removeClass('hide').show();
 										}
-									} else {
-										$('#videoright .no-video-container').remove();
-										$('#remotevideo').removeClass('hide').show();
+									},
+									oncleanup: function () {
+										Janus.log(" ::: Got a cleanup notification :::");
+										$('#myvideo').remove();
+										$('#waitingvideo').remove();
+										$('#remotevideo').remove();
+										$('#videos .no-video-container').remove();
+										$('#videos').hide();
+										$('#dtmf').parent().html("Remote UA");
+										if (sipcall)
+											sipcall.callId = null;
 									}
-								},
-								oncleanup: function() {
-									Janus.log(" ::: Got a cleanup notification :::");
-									$('#myvideo').remove();
-									$('#waitingvideo').remove();
-									$('#remotevideo').remove();
-									$('#videos .no-video-container').remove();
-									$('#videos').hide();
-									$('#dtmf').parent().html("Remote UA");
-									if(sipcall)
-										sipcall.callId = null;
-								}
+								});
+						},
+						error: function (error) {
+							Janus.error(error);
+							bootbox.alert(error, function () {
+								window.location.reload();
 							});
-					},
-					error: function(error) {
-						Janus.error(error);
-						bootbox.alert(error, function() {
+						},
+						destroyed: function () {
 							window.location.reload();
-						});
-					},
-					destroyed: function() {
-						window.location.reload();
-					}
-				});
-		});
-	}});
+						}
+					});
+			});
+		}
+	});
 });
 
 function checkEnter(field, event) {
 	var theCode = event.keyCode ? event.keyCode : event.which ? event.which : event.charCode;
-	if(theCode == 13) {
-		if(field.id == 'server' || field.id == 'username' || field.id == 'password' || field.id == 'displayname')
+	if (theCode == 13) {
+		if (field.id == 'server' || field.id == 'username' || field.id == 'password' || field.id == 'displayname')
 			registerUsername();
-		else if(field.id == 'peer')
+		else if (field.id == 'peer')
 			doCall();
 		return false;
 	} else {
@@ -633,7 +638,7 @@ function checkEnter(field, event) {
 }
 
 function registerUsername() {
-	if(!selectedApproach) {
+	if (!selectedApproach) {
 		bootbox.alert("Please select a registration approach from the dropdown menu");
 		return;
 	}
@@ -653,7 +658,7 @@ function registerUsername() {
 	//		mutually exclusive. If you set neither, the domain part of the user identity
 	//		will be used as the target of the REGISTER request the plugin might send.
 	var sipserver = $('#server').val();
-	if(sipserver !== "" && sipserver.indexOf("sip:") != 0 && sipserver.indexOf("sips:") !=0) {
+	if (sipserver !== "" && sipserver.indexOf("sip:") != 0 && sipserver.indexOf("sips:") != 0) {
 		bootbox.alert("Please insert a valid SIP server (e.g., sip:192.168.0.1:5060)");
 		$('#server').removeAttr('disabled');
 		$('#username').removeAttr('disabled');
@@ -664,19 +669,19 @@ function registerUsername() {
 		$('#registerset').removeAttr('disabled');
 		return;
 	}
-	if(selectedApproach === "guest") {
+	if (selectedApproach === "guest") {
 		// We're registering as guests, no username/secret provided
 		var register = {
 			request: "register",
 			type: "guest"
 		};
-		if(sipserver !== "") {
+		if (sipserver !== "") {
 			register["proxy"] = sipserver;
 			// Uncomment this if you want to see an outbound proxy too
 			//~ register["outbound_proxy"] = "sip:outbound.example.com";
 		}
 		var username = $('#username').val();
-		if(!username === "" || username.indexOf("sip:") != 0 || username.indexOf("@") < 0) {
+		if (!username === "" || username.indexOf("sip:") != 0 || username.indexOf("@") < 0) {
 			bootbox.alert("Please insert a valid SIP address (e.g., sip:goofy@example.com): this doesn't need to exist for guests, but is required");
 			$('#server').removeAttr('disabled');
 			$('#username').removeAttr('disabled');
@@ -688,13 +693,13 @@ function registerUsername() {
 		}
 		register.username = username;
 		var displayname = $('#displayname').val();
-		if(displayname) {
+		if (displayname) {
 			register.display_name = displayname;
 		}
-		if(sipserver === "") {
+		if (sipserver === "") {
 			bootbox.confirm("You didn't specify a SIP Registrar to use: this will cause the plugin to try and conduct a standard (<a href='https://tools.ietf.org/html/rfc3263' target='_blank'>RFC3263</a>) lookup. If this is not what you want or you don't know what this means, hit Cancel and provide a SIP Registrar instead'",
-				function(result) {
-					if(result) {
+				function (result) {
+					if (result) {
 						sipcall.send({ message: register });
 					} else {
 						$('#server').removeAttr('disabled');
@@ -711,7 +716,7 @@ function registerUsername() {
 		return;
 	}
 	var username = $('#username').val();
-	if(username === "" || username.indexOf("sip:") != 0 || username.indexOf("@") < 0) {
+	if (username === "" || username.indexOf("sip:") != 0 || username.indexOf("@") < 0) {
 		bootbox.alert('Please insert a valid SIP identity address (e.g., sip:goofy@example.com)');
 		$('#server').removeAttr('disabled');
 		$('#username').removeAttr('disabled');
@@ -723,7 +728,7 @@ function registerUsername() {
 		return;
 	}
 	var password = $('#password').val();
-	if(password === "") {
+	if (password === "") {
 		bootbox.alert("Insert the username secret (e.g., mypassword)");
 		$('#server').removeAttr('disabled');
 		$('#username').removeAttr('disabled');
@@ -741,21 +746,21 @@ function registerUsername() {
 	// By default, the SIP plugin tries to extract the username part from the SIP
 	// identity to register; if the username is different, you can provide it here
 	var authuser = $('#authuser').val();
-	if(authuser !== "") {
+	if (authuser !== "") {
 		register.authuser = authuser;
 	}
 	// The display name is only needed when you want a friendly name to appear when you call someone
 	var displayname = $('#displayname').val();
-	if(displayname !== "") {
+	if (displayname !== "") {
 		register.display_name = displayname;
 	}
-	if(selectedApproach === "secret") {
+	if (selectedApproach === "secret") {
 		// Use the plain secret
 		register["secret"] = password;
-	} else if(selectedApproach === "ha1secret") {
+	} else if (selectedApproach === "ha1secret") {
 		var sip_user = username.substring(4, username.indexOf('@'));    /* skip sip: */
-		var sip_domain = username.substring(username.indexOf('@')+1);
-		register["ha1_secret"] = md5(sip_user+':'+sip_domain+':'+password);
+		var sip_domain = username.substring(username.indexOf('@') + 1);
+		register["ha1_secret"] = md5(sip_user + ':' + sip_domain + ':' + password);
 	}
 	// Should you want the SIP stack to add some custom headers to the
 	// REGISTER, you can do so by adding an additional "headers" object,
@@ -771,10 +776,10 @@ function registerUsername() {
 	//			"pn-param": "acme-param",
 	//			"pn-prid": "ZTY4ZDJlMzODE1NmUgKi0K"
 	//		};
-	if(sipserver === "") {
+	if (sipserver === "") {
 		bootbox.confirm("You didn't specify a SIP Registrar: this will cause the plugin to try and conduct a standard (<a href='https://tools.ietf.org/html/rfc3263' target='_blank'>RFC3263</a>) lookup. If this is not what you want or you don't know what this means, hit Cancel and provide a SIP Registrar instead'",
-			function(result) {
-				if(result) {
+			function (result) {
+				if (result) {
 					sipcall.send({ message: register });
 				} else {
 					$('#server').removeAttr('disabled');
@@ -798,29 +803,29 @@ function doCall(ev) {
 	// Call someone (from the main session or one of the helpers)
 	var button = ev ? ev.currentTarget.id : "call";
 	var helperId = button.split("call")[1];
-	if(helperId === "")
+	if (helperId === "")
 		helperId = null;
 	else
 		helperId = parseInt(helperId);
 	var handle = helperId ? helpers[helperId].sipcall : sipcall;
 	var prefix = helperId ? ("[Helper #" + helperId + "]") : "";
-	var suffix = helperId ? (""+helperId) : "";
+	var suffix = helperId ? ("" + helperId) : "";
 	$('#peer' + suffix).attr('disabled', true);
 	$('#call' + suffix).attr('disabled', true).unbind('click');
 	$('#dovideo' + suffix).attr('disabled', true);
 	var username = $('#peer' + suffix).val();
-	if(username === "") {
+	if (username === "") {
 		bootbox.alert('Please insert a valid SIP address (e.g., sip:pluto@example.com)');
 		$('#peer' + suffix).removeAttr('disabled');
 		$('#dovideo' + suffix).removeAttr('disabled');
-		$('#call' + suffix).removeAttr('disabled').click(function(ev) { doCall(ev); });
+		$('#call' + suffix).removeAttr('disabled').click(function (ev) { doCall(ev); });
 		return;
 	}
-	if(username.indexOf("sip:") != 0 || username.indexOf("@") < 0) {
+	if (username.indexOf("sip:") != 0 || username.indexOf("@") < 0) {
 		bootbox.alert('Please insert a valid SIP address (e.g., sip:pluto@example.com)');
 		$('#peer' + suffix).removeAttr('disabled').val("");
 		$('#dovideo' + suffix).removeAttr('disabled').val("");
-		$('#call' + suffix).removeAttr('disabled').click(function(ev) { doCall(ev); });
+		$('#call' + suffix).removeAttr('disabled').click(function (ev) { doCall(ev); });
 		return;
 	}
 	// Call this URI
@@ -835,7 +840,7 @@ function actuallyDoCall(handle, uri, doVideo, referId) {
 				audioSend: true, audioRecv: true,		// We DO want audio
 				videoSend: doVideo, videoRecv: doVideo	// We MAY want video
 			},
-			success: function(jsep) {
+			success: function (jsep) {
 				Janus.debug("Got SDP!", jsep);
 				// By default, you only pass the SIP URI to call as an
 				// argument to a "call" request. Should you want the
@@ -864,14 +869,14 @@ function actuallyDoCall(handle, uri, doVideo, referId) {
 				// may not be able to handle them. If you want to receive
 				// re-INVITES to handle them yourself, specify it here, e.g.:
 				//		body["autoaccept_reinvites"] = false;
-				if(referId) {
+				if (referId) {
 					// In case we're originating this call because of a call
 					// transfer, we need to provide the internal reference ID
 					body["refer_id"] = referId;
 				}
 				handle.send({ message: body, jsep: jsep });
 			},
-			error: function(error) {
+			error: function (error) {
 				Janus.error(prefix + "WebRTC error...", error);
 				bootbox.alert("WebRTC error... " + error.message);
 			}
@@ -882,11 +887,11 @@ function doHangup(ev) {
 	// Hangup a call (on the main session or one of the helpers)
 	var button = ev ? ev.currentTarget.id : "call";
 	var helperId = button.split("call")[1];
-	if(helperId === "")
+	if (helperId === "")
 		helperId = null;
 	else
 		helperId = parseInt(helperId);
-	if(!helperId) {
+	if (!helperId) {
 		$('#call').attr('disabled', true).unbind('click');
 		var hangup = { request: "hangup" };
 		sipcall.send({ message: hangup });
@@ -956,7 +961,7 @@ function addHelper(helperCreated) {
 		'	</div>' +
 		'</div>'
 	);
-	$('#rmhelper' + helperId).click(function() {
+	$('#rmhelper' + helperId).click(function () {
 		var hid = $(this).attr('id').split("rmhelper")[1];
 		console.log(hid);
 		removeHelper(hid);
@@ -966,7 +971,7 @@ function addHelper(helperCreated) {
 		{
 			plugin: "janus.plugin.sip",
 			opaqueId: opaqueId,
-			success: function(pluginHandle) {
+			success: function (pluginHandle) {
 				helpers[helperId].sipcall = pluginHandle;
 				Janus.log("[Helper #" + helperId + "] Plugin attached! (" + helpers[helperId].sipcall.getPlugin() + ", id=" + helpers[helperId].sipcall.getId() + ")");
 				// TODO Send the "register"
@@ -979,14 +984,14 @@ function addHelper(helperCreated) {
 					}
 				});
 			},
-			error: function(error) {
+			error: function (error) {
 				Janus.error("[Helper #" + helperId + "]   -- Error attaching plugin...", error);
 				bootbox.alert("  -- Error attaching plugin... " + error);
 				removeHelper(helperId);
 			},
-			consentDialog: function(on) {
+			consentDialog: function (on) {
 				Janus.debug("[Helper #" + helperId + "] Consent dialog should be " + (on ? "on" : "off") + " now");
-				if(on) {
+				if (on) {
 					// Darken screen and show hint
 					$.blockUI({
 						message: '<div><img src="up_arrow.png"/></div>',
@@ -997,62 +1002,63 @@ function addHelper(helperCreated) {
 							color: '#aaa',
 							top: '10px',
 							left: (navigator.mozGetUserMedia ? '-100px' : '300px')
-						} });
+						}
+					});
 				} else {
 					// Restore screen
 					$.unblockUI();
 				}
 			},
-			iceState: function(state) {
+			iceState: function (state) {
 				Janus.log("[Helper #" + helperId + "] ICE state changed to " + state);
 			},
-			mediaState: function(medium, on) {
+			mediaState: function (medium, on) {
 				Janus.log("[Helper #" + helperId + "] Janus " + (on ? "started" : "stopped") + " receiving our " + medium);
 			},
-			webrtcState: function(on) {
+			webrtcState: function (on) {
 				Janus.log("[Helper #" + helperId + "] Janus says our WebRTC PeerConnection is " + (on ? "up" : "down") + " now");
 				$("#videoleft" + helperId).parent().unblock();
 			},
-			onmessage: function(msg, jsep) {
+			onmessage: function (msg, jsep) {
 				Janus.debug("[Helper #" + helperId + "]  ::: Got a message :::", msg);
 				// Any error?
 				var error = msg["error"];
-				if(error) {
+				if (error) {
 					bootbox.alert(error);
 					return;
 				}
 				var callId = msg["call_id"];
 				var result = msg["result"];
-				if(result && result["event"]) {
+				if (result && result["event"]) {
 					var event = result["event"];
-					if(event === 'registration_failed') {
+					if (event === 'registration_failed') {
 						Janus.warn("[Helper #" + helperId + "] Registration failed: " + result["code"] + " " + result["reason"]);
 						bootbox.alert(result["code"] + " " + result["reason"]);
 						// Get rid of the helper
 						removeHelper(helperId);
 						return;
 					}
-					if(event === 'registered') {
+					if (event === 'registered') {
 						Janus.log("[Helper #" + helperId + "] Successfully registered as " + result["username"] + "!");
 						// Unlock the "phone" controls
 						$('#peer' + helperId).removeAttr('disabled');
 						$('#call' + helperId).removeAttr('disabled').html('Call')
 							.removeClass("btn-danger").addClass("btn-success")
 							.unbind('click').click(doCall);
-						if(helperCreated)
+						if (helperCreated)
 							helperCreated(helperId);
-					} else if(event === 'calling') {
+					} else if (event === 'calling') {
 						Janus.log("[Helper #" + helperId + "] Waiting for the peer to answer...");
 						// TODO Any ringtone?
 						$('#call' + helperId).removeAttr('disabled').html('Hangup')
-							  .removeClass("btn-success").addClass("btn-danger")
-							  .unbind('click').click(doHangup);
-					} else if(event === 'incomingcall') {
+							.removeClass("btn-success").addClass("btn-danger")
+							.unbind('click').click(doHangup);
+					} else if (event === 'incomingcall') {
 						Janus.log("[Helper #" + helperId + "] Incoming call from " + result["username"] + "! (on helper #" + helperId + ")");
 						helpers[helperId].sipcall.callId = callId;
 						var doAudio = true, doVideo = true;
 						var offerlessInvite = false;
-						if(jsep) {
+						if (jsep) {
 							// What has been negotiated?
 							doAudio = (jsep.sdp.indexOf("m=audio ") > -1);
 							doVideo = (jsep.sdp.indexOf("m=video ") > -1);
@@ -1068,25 +1074,25 @@ function addHelper(helperCreated) {
 						var transfer = "";
 						var referredBy = result["referred_by"];
 						var replaces = result["replaces"];
-						if(referredBy && replaces)
+						if (referredBy && replaces)
 							transfer = " (referred by " + referredBy + ", replaces call-ID " + replaces + ")";
-						else if(referredBy && !replaces)
+						else if (referredBy && !replaces)
 							transfer = " (referred by " + referredBy + ")";
-						else if(!referredBy && replaces)
+						else if (!referredBy && replaces)
 							transfer = " (replaces call-ID " + replaces + ")";
 						transfer = transfer.replace(new RegExp('<', 'g'), '&lt');
 						transfer = transfer.replace(new RegExp('>', 'g'), '&gt');
 						// Any security offered? A missing "srtp" attribute means plain RTP
 						var rtpType = "";
 						var srtp = result["srtp"];
-						if(srtp === "sdes_optional")
+						if (srtp === "sdes_optional")
 							rtpType = " (SDES-SRTP offered)";
-						else if(srtp === "sdes_mandatory")
+						else if (srtp === "sdes_mandatory")
 							rtpType = " (SDES-SRTP mandatory)";
 						// Notify user
 						bootbox.hideAll();
 						var extra = "";
-						if(offerlessInvite)
+						if (offerlessInvite)
 							extra = " (no SDP offer provided)"
 						incoming = bootbox.dialog({
 							message: "Incoming call from " + result["username"] + "!" + transfer + rtpType + extra + " (on helper #" + helperId + ")",
@@ -1096,7 +1102,7 @@ function addHelper(helperCreated) {
 								success: {
 									label: "Answer",
 									className: "btn-success",
-									callback: function() {
+									callback: function () {
 										incoming = null;
 										$('#peer' + helperId).val(result["username"]).attr('disabled', true);
 										// Notice that we can only answer if we got an offer: if this was
@@ -1106,7 +1112,7 @@ function addHelper(helperCreated) {
 											{
 												jsep: jsep,
 												media: { audio: doAudio, video: doVideo },
-												success: function(jsep) {
+												success: function (jsep) {
 													Janus.debug("[Helper #" + helperId + "] Got SDP " + jsep.type + "! audio=" + doAudio + ", video=" + doVideo + ":", jsep);
 													var body = { request: "accept" };
 													// Note: as with "call", you can add a "srtp" attribute to
@@ -1132,7 +1138,7 @@ function addHelper(helperCreated) {
 														.removeClass("btn-success").addClass("btn-danger")
 														.unbind('click').click(doHangup);
 												},
-												error: function(error) {
+												error: function (error) {
 													Janus.error("[Helper #" + helperId + "] WebRTC error:", error);
 													bootbox.alert("WebRTC error... " + error.message);
 													// Don't keep the caller waiting any longer, but use a 480 instead of the default 486 to clarify the cause
@@ -1145,7 +1151,7 @@ function addHelper(helperCreated) {
 								danger: {
 									label: "Decline",
 									className: "btn-danger",
-									callback: function() {
+									callback: function () {
 										incoming = null;
 										var body = { request: "decline" };
 										helpers[helperId].sipcall.send({ message: body });
@@ -1153,30 +1159,34 @@ function addHelper(helperCreated) {
 								}
 							}
 						});
-					} else if(event === 'accepting') {
+					} else if (event === 'accepting') {
 						// Response to an offerless INVITE, let's wait for an 'accepted'
-					} else if(event === 'progress') {
+					} else if (event === 'progress') {
 						Janus.log("[Helper #" + helperId + "] There's early media from " + result["username"] + ", wairing for the call!", jsep);
 						// Call can start already: handle the remote answer
-						if(jsep) {
-							helpers[helperId].sipcall.handleRemoteJsep({ jsep: jsep, error: function() {
-								// Simulate an hangup from this helper's button
-								doHangup({ currentTarget: { id: "call" + helperId } });
-							}});
+						if (jsep) {
+							helpers[helperId].sipcall.handleRemoteJsep({
+								jsep: jsep, error: function () {
+									// Simulate an hangup from this helper's button
+									doHangup({ currentTarget: { id: "call" + helperId } });
+								}
+							});
 						}
 						toastr.info("Early media...");
-					} else if(event === 'accepted') {
+					} else if (event === 'accepted') {
 						Janus.log("[Helper #" + helperId + "] " + result["username"] + " accepted the call!", jsep);
 						// Call can start, now: handle the remote answer
-						if(jsep) {
-							helpers[helperId].sipcall.handleRemoteJsep({ jsep: jsep, error: function() {
-								// Simulate an hangup from this helper's button
-								doHangup({ currentTarget: { id: "call" + helperId } });
-							}});
+						if (jsep) {
+							helpers[helperId].sipcall.handleRemoteJsep({
+								jsep: jsep, error: function () {
+									// Simulate an hangup from this helper's button
+									doHangup({ currentTarget: { id: "call" + helperId } });
+								}
+							});
 						}
 						helpers[helperId].sipcall.callId = callId;
 						toastr.success("Call accepted!");
-					} else if(event === 'updatingcall') {
+					} else if (event === 'updatingcall') {
 						// We got a re-INVITE: while we may prompt the user (e.g.,
 						// to notify about media changes), to keep things simple
 						// we just accept the update and send an answer right away
@@ -1187,77 +1197,77 @@ function addHelper(helperCreated) {
 							{
 								jsep: jsep,
 								media: { audio: doAudio, video: doVideo },
-								success: function(jsep) {
+								success: function (jsep) {
 									Janus.debug("[Helper #" + helperId + "] Got SDP " + jsep.type + "! audio=" + doAudio + ", video=" + doVideo + ":", jsep);
 									var body = { request: "update" };
 									helpers[helperId].sipcall.send({ message: body, jsep: jsep });
 								},
-								error: function(error) {
+								error: function (error) {
 									Janus.error("[Helper #" + helperId + "] WebRTC error:", error);
 									bootbox.alert("WebRTC error... " + error.message);
 								}
 							});
-					} else if(event === 'message') {
+					} else if (event === 'message') {
 						// We got a MESSAGE
 						var sender = result["displayname"] ? result["displayname"] : result["sender"];
 						var content = result["content"];
 						content = content.replace(new RegExp('<', 'g'), '&lt');
 						content = content.replace(new RegExp('>', 'g'), '&gt');
 						toastr.success(content, "Message from " + sender);
-					} else if(event === 'info') {
+					} else if (event === 'info') {
 						// We got an INFO
 						var sender = result["displayname"] ? result["displayname"] : result["sender"];
 						var content = result["content"];
 						content = content.replace(new RegExp('<', 'g'), '&lt');
 						content = content.replace(new RegExp('>', 'g'), '&gt');
 						toastr.info(content, "Info from " + sender);
-					} else if(event === 'notify') {
+					} else if (event === 'notify') {
 						// We got a NOTIFY
 						var notify = result["notify"];
 						var content = result["content"];
 						toastr.info(content, "Notify (" + notify + ")");
-					} else if(event === 'transfer') {
+					} else if (event === 'transfer') {
 						// We're being asked to transfer the call, ask the user what to do
 						var referTo = result["refer_to"];
 						var referredBy = result["referred_by"] ? result["referred_by"] : "an unknown party";
 						var referId = result["refer_id"];
 						var replaces = result["replaces"];
 						var extra = ("referred by " + referredBy);
-						if(replaces)
+						if (replaces)
 							extra += (", replaces call-ID " + replaces);
 						extra = extra.replace(new RegExp('<', 'g'), '&lt');
 						extra = extra.replace(new RegExp('>', 'g'), '&gt');
 						bootbox.confirm("Transfer the call to " + referTo + "? (" + extra + ", helper " + helperId + ")",
-							function(result) {
-								if(result) {
+							function (result) {
+								if (result) {
 									// Call the person we're being transferred to
-									if(!helpers[helperId].sipcall.webrtcStuff.pc) {
+									if (!helpers[helperId].sipcall.webrtcStuff.pc) {
 										// Do it here
 										$('#peer' + helperId).val(referTo).attr('disabled', true);
 										actuallyDoCall(helpers[helperId].sipcall, referTo, false, referId);
-									} else if(!sipcall.webrtcStuff.pc) {
+									} else if (!sipcall.webrtcStuff.pc) {
 										// Do it on the main handle
 										$('#peer').val(referTo).attr('disabled', true);
 										actuallyDoCall(sipcall, referTo, false, referId);
 									} else {
 										// We're in a call already, use the main handle or a helper
 										var h = -1;
-										if(Object.keys(helpers).length > 0) {
+										if (Object.keys(helpers).length > 0) {
 											// See if any of the helpers if available
-											for(var i in helpers) {
-												if(!helpers[i].sipcall.webrtcStuff.pc) {
+											for (var i in helpers) {
+												if (!helpers[i].sipcall.webrtcStuff.pc) {
 													h = parseInt(i);
 													break;
 												}
 											}
 										}
-										if(h !== -1) {
+										if (h !== -1) {
 											// Do in this helper
 											$('#peer' + h).val(referTo).attr('disabled', true);
 											actuallyDoCall(helpers[h].sipcall, referTo, false, referId);
 										} else {
 											// Create a new helper
-											addHelper(function(id) {
+											addHelper(function (id) {
 												// Do it here
 												$('#peer' + id).val(referTo).attr('disabled', true);
 												actuallyDoCall(helpers[id].sipcall, referTo, false, referId);
@@ -1270,8 +1280,8 @@ function addHelper(helperCreated) {
 									sipcall.send({ message: body });
 								}
 							});
-					} else if(event === 'hangup') {
-						if(incoming != null) {
+					} else if (event === 'hangup') {
+						if (incoming != null) {
 							incoming.modal('hide');
 							incoming = null;
 						}
@@ -1284,7 +1294,7 @@ function addHelper(helperCreated) {
 						$('#call' + helperId).removeAttr('disabled').html('Call')
 							.removeClass("btn-danger").addClass("btn-success")
 							.unbind('click').click(doCall);
-					} else if(event === 'messagedelivery') {
+					} else if (event === 'messagedelivery') {
 						// message delivery status
 						let reason = result["reason"];
 						let code = result["code"];
@@ -1297,15 +1307,15 @@ function addHelper(helperCreated) {
 					}
 				}
 			},
-			onlocalstream: function(stream) {
+			onlocalstream: function (stream) {
 				Janus.debug("[Helper #" + helperId + "]  ::: Got a local stream :::", stream);
 				$('#videos' + helperId).removeClass('hide').show();
-				if($('#myvideo' + helperId).length === 0)
+				if ($('#myvideo' + helperId).length === 0)
 					$('#videoleft' + helperId).append('<video class="rounded centered" id="myvideo' + helperId + '" width="100%" height="100%" autoplay playsinline muted="muted"/>');
 				Janus.attachMediaStream($('#myvideo' + helperId).get(0), stream);
 				$("#myvideo" + helperId).get(0).muted = "muted";
-				if(helpers[helperId].sipcall.webrtcStuff.pc.iceConnectionState !== "completed" &&
-						helpers[helperId].sipcall.webrtcStuff.pc.iceConnectionState !== "connected") {
+				if (helpers[helperId].sipcall.webrtcStuff.pc.iceConnectionState !== "completed" &&
+					helpers[helperId].sipcall.webrtcStuff.pc.iceConnectionState !== "connected") {
 					$("#videoleft" + helperId).parent().block({
 						message: '<b>Calling...</b>',
 						css: {
@@ -1316,22 +1326,22 @@ function addHelper(helperCreated) {
 					});
 					// No remote video yet
 					$('#videoright' + helperId).append('<video class="rounded centered" id="waitingvideo' + helperId + '" width="100%" height="100%" />');
-					if(helpers[helperId].spinner == null) {
+					if (helpers[helperId].spinner == null) {
 						var target = document.getElementById('videoright' + helperId);
-						helpers[helperId].spinner = new Spinner({top:100}).spin(target);
+						helpers[helperId].spinner = new Spinner({ top: 100 }).spin(target);
 					} else {
 						helpers[helperId].spinner.spin();
 					}
 				}
 				var videoTracks = stream.getVideoTracks();
-				if(!videoTracks || videoTracks.length === 0) {
+				if (!videoTracks || videoTracks.length === 0) {
 					// No webcam
 					$('#myvideo' + helperId).hide();
-					if($('#videoleft' + helperId + ' .no-video-container').length === 0) {
+					if ($('#videoleft' + helperId + ' .no-video-container').length === 0) {
 						$('#videoleft' + helperId).append(
 							'<div class="no-video-container">' +
-								'<i class="fa fa-video-camera fa-5 no-video-icon"></i>' +
-								'<span class="no-video-text">No webcam available</span>' +
+							'<i class="fa fa-video-camera fa-5 no-video-icon"></i>' +
+							'<span class="no-video-text">No webcam available</span>' +
 							'</div>');
 					}
 				} else {
@@ -1339,42 +1349,42 @@ function addHelper(helperCreated) {
 					$('#myvideo' + helperId).removeClass('hide').show();
 				}
 			},
-			onremotestream: function(stream) {
+			onremotestream: function (stream) {
 				Janus.debug("[Helper #" + helperId + "]  ::: Got a remote stream :::", stream);
-				if($('#remotevideo' + helperId).length === 0) {
+				if ($('#remotevideo' + helperId).length === 0) {
 					$('#videoright' + helperId).parent().find('h3').html(
 						'Send DTMF: <span id="dtmf' + helperId + '" class="btn-group btn-group-xs"></span>' +
 						'<span id="ctrls' + helperId + '" class="pull-right btn-group btn-group-xs">' +
-							'<button id="msg' + helperId + '" title="Send message" class="btn btn-info"><i class="fa fa-envelope"></i></button>' +
-							'<button id="info' + helperId + '" title="Send INFO" class="btn btn-info"><i class="fa fa-info"></i></button>' +
-							'<button id="transfer' + helperId + '" title="Transfer call" class="btn btn-info"><i class="fa fa-mail-forward"></i></button>' +
+						'<button id="msg' + helperId + '" title="Send message" class="btn btn-info"><i class="fa fa-envelope"></i></button>' +
+						'<button id="info' + helperId + '" title="Send INFO" class="btn btn-info"><i class="fa fa-info"></i></button>' +
+						'<button id="transfer' + helperId + '" title="Transfer call" class="btn btn-info"><i class="fa fa-mail-forward"></i></button>' +
 						'</span>');
 					$('#videoright' + helperId).append(
 						'<video class="rounded centered hide" id="remotevideo' + helperId + '" width="100%" height="100%" autoplay playsinline/>');
-					for(var i=0; i<12; i++) {
-						if(i<10)
+					for (var i = 0; i < 12; i++) {
+						if (i < 10)
 							$('#dtmf' + helperId).append('<button class="btn btn-info dtmf">' + i + '</button>');
-						else if(i == 10)
+						else if (i == 10)
 							$('#dtmf' + helperId).append('<button class="btn btn-info dtmf">#</button>');
-						else if(i == 11)
+						else if (i == 11)
 							$('#dtmf' + helperId).append('<button class="btn btn-info dtmf">*</button>');
 					}
-					$('.dtmf' + helperId).click(function() {
+					$('.dtmf' + helperId).click(function () {
 						// Send DTMF tone (inband)
-						helpers[helperId].sipcall.dtmf({dtmf: { tones: $(this).text()}});
+						helpers[helperId].sipcall.dtmf({ dtmf: { tones: $(this).text() } });
 						// Notice you can also send DTMF tones using SIP INFO
 						// 		helpers[helperId].sipcall.send({ message: { request: "dtmf_info", digit: $(this).text() }});
 					});
-					$('#msg' + helperId).click(function() {
-						bootbox.prompt("Insert message to send", function(result) {
-							if(result && result !== '') {
+					$('#msg' + helperId).click(function () {
+						bootbox.prompt("Insert message to send", function (result) {
+							if (result && result !== '') {
 								// Send the message
 								var msg = { request: "message", content: result };
 								helpers[helperId].sipcall.send({ message: msg });
 							}
 						});
 					});
-					$('#info' + helperId).click(function() {
+					$('#info' + helperId).click(function () {
 						bootbox.dialog({
 							message: 'Type: <input class="form-control" type="text" id="type" placeholder="e.g., application/xml">' +
 								'<br/>Content: <input class="form-control" type="text" id="content" placeholder="e.g., <message>hi</message>">',
@@ -1383,18 +1393,18 @@ function addHelper(helperCreated) {
 								cancel: {
 									label: "Cancel",
 									className: "btn-default",
-									callback: function() {
+									callback: function () {
 										// Do nothing
 									}
 								},
 								ok: {
 									label: "OK",
 									className: "btn-primary",
-									callback: function() {
+									callback: function () {
 										// Send the INFO
 										var type = $('#type').val();
 										var content = $('#content').val();
-										if(type === '' || content === '')
+										if (type === '' || content === '')
 											return;
 										var msg = { request: "info", type: type, content: content };
 										helpers[helperId].sipcall.send({ message: msg });
@@ -1403,7 +1413,7 @@ function addHelper(helperCreated) {
 							}
 						});
 					});
-					$('#transfer' + helperId).click(function() {
+					$('#transfer' + helperId).click(function () {
 						bootbox.dialog({
 							message: '<input class="form-control" type="text" id="transferto" placeholder="e.g., sip:goofy@example.com">',
 							title: "Insert the address to transfer the call to",
@@ -1411,17 +1421,17 @@ function addHelper(helperCreated) {
 								cancel: {
 									label: "Cancel",
 									className: "btn-default",
-									callback: function() {
+									callback: function () {
 										// Do nothing
 									}
 								},
 								blind: {
 									label: "Blind transfer",
 									className: "btn-info",
-									callback: function() {
+									callback: function () {
 										// Start a blind transfer
 										var address = $('#transferto').val();
-										if(address === '')
+										if (address === '')
 											return;
 										var msg = {
 											request: "transfer",
@@ -1433,10 +1443,10 @@ function addHelper(helperCreated) {
 								attended: {
 									label: "Attended transfer",
 									className: "btn-primary",
-									callback: function() {
+									callback: function () {
 										// Start an attended transfer
 										var address = $('#transferto').val();
-										if(address === '')
+										if (address === '')
 											return;
 										// Add the call-id to replace to the transfer
 										var msg = {
@@ -1453,23 +1463,23 @@ function addHelper(helperCreated) {
 					// Show the peer and hide the spinner when we get a playing event
 					$("#remotevideo" + helperId).bind("playing", function () {
 						$('#waitingvideo' + helperId).remove();
-						if(this.videoWidth)
+						if (this.videoWidth)
 							$('#remotevideo' + helperId).removeClass('hide').show();
-						if(helpers[helperId].spinner)
+						if (helpers[helperId].spinner)
 							helpers[helperId].spinner.stop();
 						helpers[helperId].spinner = null;
 					});
 				}
 				Janus.attachMediaStream($('#remotevideo' + helperId).get(0), stream);
 				var videoTracks = stream.getVideoTracks();
-				if(!videoTracks || videoTracks.length === 0) {
+				if (!videoTracks || videoTracks.length === 0) {
 					// No remote video
 					$('#remotevideo' + helperId).hide();
-					if($('#videoright' + helperId + ' .no-video-container').length === 0) {
+					if ($('#videoright' + helperId + ' .no-video-container').length === 0) {
 						$('#videoright' + helperId).append(
 							'<div class="no-video-container">' +
-								'<i class="fa fa-video-camera fa-5 no-video-icon"></i>' +
-								'<span class="no-video-text">No remote video available</span>' +
+							'<i class="fa fa-video-camera fa-5 no-video-icon"></i>' +
+							'<span class="no-video-text">No remote video available</span>' +
 							'</div>');
 					}
 				} else {
@@ -1477,7 +1487,7 @@ function addHelper(helperCreated) {
 					$('#remotevideo' + helperId).removeClass('hide').show();
 				}
 			},
-			oncleanup: function() {
+			oncleanup: function () {
 				Janus.log("[Helper #" + helperId + "]  ::: Got a cleanup notification :::");
 				$('#myvideo' + helperId).remove();
 				$('#waitingvideo' + helperId).remove();
@@ -1485,18 +1495,18 @@ function addHelper(helperCreated) {
 				$('#videos' + helperId + ' .no-video-container').remove();
 				$('#videos' + helperId).hide();
 				$('#dtmf' + helperId).parent().html("Remote UA");
-				if(helpers[helperId] && helpers[helperId].sipcall)
+				if (helpers[helperId] && helpers[helperId].sipcall)
 					helpers[helperId].sipcall.callId = null;
 			}
 		});
 
 }
 function removeHelper(helperId) {
-	if(helpers[helperId] && helpers[helperId].sipcall) {
+	if (helpers[helperId] && helpers[helperId].sipcall) {
 		// Detach from the helper's Janus handle
 		helpers[helperId].sipcall.detach();
 		delete helpers[helperId];
 		// Remove the related UI too
-		$('#sipcall'+helperId).remove();
+		$('#sipcall' + helperId).remove();
 	}
 }
