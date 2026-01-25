@@ -21,12 +21,14 @@
 	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/2.1.4/toastr.min.js"></script>
 	<script type="text/javascript"
 		src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-	<script type="text/javascript" src="janus.js"></script>
-	<script type="text/javascript" src="siptest.js"></script>
 	<script type="text/javascript">
+		// Janus Server URL (MUST use HTTPS domain to avoid CORS/SSL issues)
 		var server = "https://www.vas.com.tw/janus";
 		var iceServers = [{ urls: "turn:www.vas.com.tw:3478", username: "admin", credential: "a303be137621794e44fec607" }];
+		console.log("Settings loaded: ", server);
 	</script>
+	<script type="text/javascript" src="janus.js"></script>
+	<script type="text/javascript" src="siptest.js"></script>
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootswatch/3.4.0/cerulean/bootstrap.min.css"
 		type="text/css" />
 	<link rel="stylesheet" href="css/demo.css" type="text/css" />
