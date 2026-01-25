@@ -153,55 +153,71 @@
                 toastr.error("SIP Plugin 掛載失敗");
             },
             onmessage: function(msg, jsep) {
+                console.log("📩 收到原始訊息:", msg);
+
+                // 嘗試從不同位置取得事件名稱
                 var event = msg["sip"];
-                console.log("收到訊息:", msg);
+                var result = msg["result"];
+                
+                // 如果 sip 欄位不是事件名，試著從 result.event 找
+                if (result && result["event"]) {
+                    event = result["event"];
+                }
+
+                console.log("🔍 解析出的事件 (Event):", event);
 
                 if(event === "registered") {
+                    console.log("✅ 偵測到註冊成功，正在更新 UI...");
                     toastr.success("SIP 註冊成功！");
+                    
+                    // 強制更新 UI
                     $('#status').text("已註冊: " + $('#username').val());
-                    $('#register-area').addClass('hidden');
-                    $('#call-area').removeClass('hidden');
+                    $('#register-area').hide();       // 使用 jQuery hide() 替代 class
+                    $('#call-area').show();           // 使用 jQuery show()
+                    $('#call-area').removeClass('hidden'); // 雙重保險
+                    
                 } else if(event === "calling") {
                     $('#status').text("正在呼叫...");
                 } else if(event === "incomingcall") {
-                    var caller = msg["result"]["username"];
+                    console.log("📞 來電中...");
+                    var caller = result ? result["username"] : "Unknown";
                     $('#status').text("來電中...");
                     $('#caller-id').text(caller);
-                    $('#incoming-area').removeClass('hidden');
+                    
+                    $('#incoming-area').show().removeClass('hidden');
                     document.getElementById('ringtone').play();
                     
-                    // JSEP 處理 (對方 SDP)
                     if(jsep) {
                         siphandle.createAnswer({
                             jsep: jsep,
                             media: { audio: true, video: false },
                             success: function(jsep) {
-                                // 暫存本地 SDP，等使用者按接聽才發送
                                 window.incomingJsep = jsep;
                             },
                             error: function(error) { console.error("WebRTC error:", error); }
                         });
                     }
                 } else if(event === "accepted") {
+                    console.log("📞 對方已接聽");
                     $('#status').text("通話中");
-                    $('#btn-call').addClass('hidden');
-                    $('#btn-hangup').removeClass('hidden');
+                    $('#btn-call').addClass('hidden').hide();
+                    $('#btn-hangup').removeClass('hidden').show();
                     document.getElementById('ringtone').pause();
                     
-                    // 處理回應的 SDP
                     if(jsep) {
                         siphandle.handleRemoteJsep({ jsep: jsep });
                     }
                 } else if(event === "hangup") {
+                    console.log("📴 通話結束");
                     $('#status').text("通話結束");
                     resetCallUI();
                     siphandle.hangup();
                 } else if(event === "registration_failed") {
-                    toastr.error("註冊失敗: " + msg["details"]["note"]);
+                    var reason = (result && result["code"]) ? result["code"] + " " + result["reason"] : "未知原因";
+                    toastr.error("註冊失敗: " + reason);
                     $('#btn-register').removeAttr('disabled').text("註冊 (Register)");
                 }
-            },
-            onremotestream: function(stream) {
+            },onremotestream: function(stream) {
                 console.log("收到遠端音訊");
                 Janus.attachMediaStream($('#remote-audio').get(0), stream);
             },
