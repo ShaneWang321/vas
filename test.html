@@ -1,354 +1,209 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html xmlns="http://www.w3.org/1999/xhtml">
+
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Janus SIP Client (CoTurn Supported)</title>
-    <!-- CSS -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css" rel="stylesheet"/>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+    <title>Janus SIP Client</title>
+    <script type="text/javascript"
+        src="https://cdnjs.cloudflare.com/ajax/libs/webrtc-adapter/9.0.3/adapter.min.js"></script>
+    <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/jquery/1.9.1/jquery.min.js"></script>
+    <script type="text/javascript"
+        src="https://cdnjs.cloudflare.com/ajax/libs/jquery.blockUI/2.70/jquery.blockUI.min.js"></script>
+    <script type="text/javascript"
+        src="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.4.1/js/bootstrap.min.js"></script>
+    <script type="text/javascript"
+        src="https://cdnjs.cloudflare.com/ajax/libs/bootbox.js/5.4.0/bootbox.min.js"></script>
+    <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/spin.js/2.3.2/spin.min.js"></script>
+    <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/2.1.4/toastr.min.js"></script>
+    <script type="text/javascript" src="settings.js"></script>
+    <script type="text/javascript" src="janus.js"></script>
+    <script type="text/javascript" src="test.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootswatch/3.4.0/cerulean/bootstrap.min.css"
+        type="text/css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css"
+        type="text/css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/2.1.4/toastr.min.css" />
     <style>
-        body { background-color: #f0f2f5; padding-top: 20px; }
-        .phone-panel { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); max-width: 500px; margin: 0 auto; }
-        .screen { background: #2c3e50; color: white; padding: 15px; border-radius: 8px; margin-bottom: 20px; min-height: 80px; display: flex; align-items: center; justify-content: center; flex-direction: column; }
-        .status-text { font-size: 0.9em; opacity: 0.8; }
-        .call-timer { font-size: 1.5em; font-weight: bold; margin-top: 5px; }
-        .keypad-btn { width: 100%; height: 50px; margin-bottom: 10px; font-weight: bold; }
-        .btn-call { height: 60px; font-size: 1.2em; }
-        .hidden { display: none; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f4f7f6;
+        }
+
+        .container {
+            max-width: 800px;
+            margin-top: 20px;
+        }
+
+        .panel {
+            border: none;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+        }
+
+        .panel-heading {
+            background-image: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white !important;
+            border-radius: 8px 8px 0 0 !important;
+            padding: 15px;
+        }
+
+        .btn-primary {
+            background-image: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+        }
+
+        .btn-success {
+            background-color: #28a745;
+            border: none;
+        }
+
+        .btn-danger {
+            background-color: #dc3545;
+            border: none;
+        }
+
+        .dtmf-pad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            max-width: 250px;
+            margin: 20px auto;
+        }
+
+        .dtmf-btn {
+            height: 50px;
+            font-size: 1.2em;
+            border-radius: 25px;
+        }
+
+        #status-display {
+            font-weight: bold;
+            margin-left: 10px;
+        }
+
+        .hide {
+            display: none;
+        }
     </style>
 </head>
+
 <body>
 
-<div class="container">
-    <div class="phone-panel">
-        <h3 class="text-center mb-4"><i class="fas fa-phone-alt text-primary"></i> Janus WebPhone</h3>
-        
-        <!-- 狀態螢幕 -->
-        <div class="screen">
-            <div id="status">準備就緒</div>
-            <div id="timer" class="call-timer hidden">00:00</div>
-        </div>
+    <div class="container">
+        <div class="row">
+            <div class="col-md-12">
+                <div class="panel panel-default">
+                    <div class="panel-heading">
+                        <h3 class="panel-title"><i class="fa fa-phone"></i> Janus SIP Client</h3>
+                    </div>
+                    <div class="panel-body">
 
-        <!-- 註冊區塊 -->
-        <div id="register-area">
-            <div class="mb-2">
-                <input type="text" id="sip-server" class="form-control" placeholder="SIP Server (e.g. sip:192.168.1.10)" value="sip:">
-            </div>
-            <div class="input-group mb-2">
-                <input type="text" id="username" class="form-control" placeholder="Username (e.g. 101)">
-                <input type="password" id="password" class="form-control" placeholder="Secret">
-            </div>
-            <div class="d-grid">
-                <button id="btn-register" class="btn btn-primary">註冊 (Register)</button>
-            </div>
-                        <!-- 修改原本的輸入區塊 -->
-            <div class="input-group mb-2">
-                <span class="input-group-text"><i class="fas fa-id-card"></i></span>
-                <!-- 新增這一行 -->
-                <input type="text" id="display-name" class="form-control" placeholder="Display Name (e.g. Alice)">
-            </div>
-            
-            <div class="input-group mb-2">
-                <span class="input-group-text"><i class="fas fa-user"></i></span>
-                <input type="text" id="username" class="form-control" placeholder="Username (e.g. 101)">
-                <input type="password" id="password" class="form-control" placeholder="Secret">
-            </div>
+                        <!-- Initialization Section -->
+                        <div id="init-section">
+                            <h4>1. Configuration</h4>
+                            <div class="alert alert-info">
+                                Configure CoTurn and Janus settings.
+                            </div>
+                            <div class="form-group">
+                                <label>TURN Server URL</label>
+                                <input type="text" class="form-control" id="turn-url" value="turn:www.vas.com.tw:3478"
+                                    placeholder="turn:host:port">
+                            </div>
+                            <div class="form-group">
+                                <label>TURN Username</label>
+                                <input type="text" class="form-control" id="turn-user" value="vas"
+                                    placeholder="username">
+                            </div>
+                            <div class="form-group">
+                                <label>TURN Password</label>
+                                <input type="text" class="form-control" id="turn-pass" value="334130d616de853182f23ea7"
+                                    placeholder="password/secret">
+                            </div>
+                            <button class="btn btn-primary btn-block" id="btn-init">Initialize Janus</button>
+                        </div>
 
-        </div>
+                        <!-- Registration Section (Hidden) -->
+                        <div id="register-section" class="hide">
+                            <h4>2. SIP Registration <span id="reg-status"
+                                    class="label label-default">Unregistered</span></h4>
+                            <div class="form-group">
+                                <label>SIP Server</label>
+                                <input type="text" class="form-control" id="sip-server"
+                                    placeholder="sip:192.168.1.1:5060">
+                            </div>
+                            <div class="form-group">
+                                <label>SIP Identity (Username)</label>
+                                <input type="text" class="form-control" id="sip-user"
+                                    placeholder="sip:1001@192.168.1.1">
+                            </div>
+                            <div class="form-group">
+                                <label>Display Name</label>
+                                <input type="text" class="form-control" id="sip-name" placeholder="John Doe">
+                            </div>
+                            <div class="form-group">
+                                <label>Password</label>
+                                <input type="password" class="form-control" id="sip-pass" placeholder="Secret">
+                            </div>
+                            <button class="btn btn-success btn-block" id="btn-register">Register</button>
+                        </div>
 
-        <!-- 通話區塊 (隱藏) -->
-        <div id="call-area" class="hidden">
-            <div class="mb-3">
-                <input type="text" id="peer" class="form-control form-control-lg text-center" placeholder="輸入號碼...">
-            </div>
-            
-            
-            <div class="d-grid gap-2">
-                <button id="btn-call" class="btn btn-success btn-call"><i class="fas fa-phone"></i> 撥出</button>
-                <button id="btn-hangup" class="btn btn-danger btn-call hidden"><i class="fas fa-phone-slash"></i> 掛斷</button>
-            </div>
-            
-            <!-- 來電接聽區 -->
-            <div id="incoming-area" class="mt-3 hidden text-center">
-                <div class="alert alert-warning">
-                    <strong>來電: <span id="caller-id">Unknown</span></strong>
-                    <div class="mt-2">
-                        <button id="btn-answer" class="btn btn-success me-2">接聽</button>
-                        <button id="btn-reject" class="btn btn-danger">拒接</button>
+                        <!-- Call Section (Hidden) -->
+                        <div id="call-section" class="hide">
+                            <h4>3. Keypad</h4>
+                            <div class="input-group input-group-lg">
+                                <input type="text" class="form-control" id="peer-num" placeholder="Enter number...">
+                                <span class="input-group-btn">
+                                    <button class="btn btn-default" type="button" id="btn-backspace"><i
+                                            class="fa fa-arrow-left"></i></button>
+                                </span>
+                            </div>
+
+                            <div class="dtmf-pad">
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('1')">1</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('2')">2</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('3')">3</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('4')">4</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('5')">5</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('6')">6</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('7')">7</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('8')">8</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('9')">9</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('*')">*</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('0')">0</button>
+                                <button class="btn btn-default dtmf-btn" onclick="dtmf('#')">#</button>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-xs-6">
+                                    <button class="btn btn-success btn-block btn-lg" id="btn-call"><i
+                                            class="fa fa-phone"></i> Call</button>
+                                </div>
+                                <div class="col-xs-6">
+                                    <button class="btn btn-danger btn-block btn-lg" id="btn-hangup" disabled><i
+                                            class="fa fa-phone-square"></i> Hangup</button>
+                                </div>
+                            </div>
+
+                            <div style="margin-top: 15px; text-align: center;">
+                                <label><input type="checkbox" id="chk-mute"> Mute Microphone</label>
+                            </div>
+
+                            <div class="alert alert-warning hide" id="call-status-msg" style="margin-top: 15px;"></div>
+                        </div>
+
+                        <!-- Video/Audio Elements -->
+                        <div class="hide">
+                            <audio id="remote-audio" autoplay playsinline></audio>
+                        </div>
+
                     </div>
                 </div>
             </div>
         </div>
-
-        <audio id="remote-audio" autoplay playsinline></audio>
-        <audio id="ringtone" src="https://www.soundjay.com/phone/telephone-ring-03a.mp3" loop></audio>
     </div>
-    
-    <div class="text-center mt-3 text-muted">
-        <small>Powered by Janus WebRTC Gateway & CoTurn</small>
-    </div>
-</div>
-
-<!-- JS Libraries -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/webrtc-adapter/8.2.3/adapter.min.js"></script>
-<!-- 請確保 janus.js 來源正確，建議使用您自己上傳的版本 -->
-<script src="janus.js"></script>
-<script>
-    // ======================================================
-    // 【請修改這裡】 您的 Janus 伺服器資訊
-    // ======================================================
-    const SERVER_CONFIG = {
-        server: "https://www.vas.com.tw/janus",   // Janus API
-        iceServers: [
-            {
-                urls: "turn:www.vas.com.tw:3478", // TURN Server
-                username: "admin",
-                credential: "334130d616de853182f23ea7"       // 腳本生成的 TURN 密碼
-            },
-            { urls: "stun:stun.l.google.com:19302" }
-        ]
-    };
-    // ======================================================
-
-    var janus = null;
-    var siphandle = null;
-    var currentCallId = null;
-
-    $(document).ready(function() {
-        Janus.init({
-            debug: "all",
-            callback: function() {
-                if(!Janus.isWebrtcSupported()) {
-                    toastr.error("您的瀏覽器不支援 WebRTC");
-                    return;
-                }
-                connectJanus();
-            }
-        });
-    });
-
-    function connectJanus() {
-        janus = new Janus({
-            server: SERVER_CONFIG.server,
-            iceServers: SERVER_CONFIG.iceServers,
-            success: function() {
-                toastr.success("已連線到 Janus Gateway");
-                attachSipPlugin();
-            },
-            error: function(error) {
-                toastr.error("連線 Janus 失敗: " + error);
-                console.error(error);
-                // 如果是 CORS 錯誤
-                if(error.toString().includes("NetworkError")) {
-                    alert("CORS 錯誤：請確認 Nginx 設定是否允許此 Domain");
-                }
-            },
-            destroyed: function() {
-                window.location.reload();
-            }
-        });
-    }
-
-    function attachSipPlugin() {
-        janus.attach({
-            plugin: "janus.plugin.sip",
-            opaqueId: "sip-" + Janus.randomString(12),
-            success: function(pluginHandle) {
-                siphandle = pluginHandle;
-                console.log("SIP Plugin attached!");
-                $('#btn-register').click(registerSip);
-            },
-            error: function(error) {
-                toastr.error("SIP Plugin 掛載失敗");
-            },
-            onmessage: function(msg, jsep) {
-                console.log("📩 收到原始訊息:", msg);
-
-                // 嘗試從不同位置取得事件名稱
-                var event = msg["sip"];
-                var result = msg["result"];
-                
-                // 如果 sip 欄位不是事件名，試著從 result.event 找
-                if (result && result["event"]) {
-                    event = result["event"];
-                }
-
-                console.log("🔍 解析出的事件 (Event):", event);
-
-                if(event === "registered") {
-                    console.log("✅ 偵測到註冊成功，正在更新 UI...");
-                    toastr.success("SIP 註冊成功！");
-                    
-                    // 強制更新 UI
-                    $('#status').text("已註冊: " + $('#username').val());
-                    $('#register-area').hide();       // 使用 jQuery hide() 替代 class
-                    $('#call-area').show();           // 使用 jQuery show()
-                    $('#call-area').removeClass('hidden'); // 雙重保險
-                    
-                } else if(event === "calling") {
-                    $('#status').text("正在呼叫...");
-                } else if(event === "incomingcall") {
-                    console.log("📞 來電中...");
-                    var caller = result ? result["username"] : "Unknown";
-                    $('#status').text("來電中...");
-                    $('#caller-id').text(caller);
-                    
-                    $('#incoming-area').show().removeClass('hidden');
-                    document.getElementById('ringtone').play();
-                    
-                    if(jsep) {
-                        siphandle.createAnswer({
-                            jsep: jsep,
-                            media: { audio: true, video: false },
-                            success: function(jsep) {
-                                window.incomingJsep = jsep;
-                            },
-                            error: function(error) { console.error("WebRTC error:", error); }
-                        });
-                    }
-                } else if(event === "accepted") {
-                    console.log("📞 對方已接聽");
-                    $('#status').text("通話中");
-                    $('#btn-call').addClass('hidden').hide();
-                    $('#btn-hangup').removeClass('hidden').show();
-                    document.getElementById('ringtone').pause();
-                    
-                    if(jsep) {
-                        siphandle.handleRemoteJsep({ jsep: jsep });
-                    }
-                } else if(event === "hangup") {
-                    console.log("📴 通話結束", msg); // 完整印出 msg 以便檢查
-                    
-                    // 取得掛斷原因
-                    var reason = "正常結束";
-                    if (result) {
-                        if (result["code"] && result["reason"]) {
-                            reason = result["code"] + " " + result["reason"];
-                        } else if (result["reason"]) {
-                            reason = result["reason"];
-                        }
-                    }
-                    
-                    console.log("掛斷原因:", reason);
-                    toastr.warning("通話結束: " + reason); // 用黃色提示框顯示原因
-                    
-                    $('#status').text("通話結束 (" + reason + ")");
-                    resetCallUI();
-                    siphandle.hangup();
-
-                } else if(event === "registration_failed") {
-                    var reason = (result && result["code"]) ? result["code"] + " " + result["reason"] : "未知原因";
-                    toastr.error("註冊失敗: " + reason);
-                    $('#btn-register').removeAttr('disabled').text("註冊 (Register)");
-                }
-            },onremotestream: function(stream) {
-                console.log("收到遠端音訊");
-                Janus.attachMediaStream($('#remote-audio').get(0), stream);
-            },
-            oncleanup: function() {
-                console.log("Cleanup");
-                resetCallUI();
-            }
-        });
-    }
-
-        function registerSip() {
-        var server = $('#sip-server').val();
-        var username = $('#username').val();
-        var password = $('#password').val();
-        var displayName = $('#display-name').val(); // 取得顯示名稱
-        
-        if(server === "" || username === "") {
-            toastr.warning("請輸入 SIP Server 和 Username");
-            return;
-        }
-
-        // 組合 SIP URI
-        var sip_uri = "sip:" + username + "@" + server.replace("sip:", "");
-        
-        var register = {
-            request: "register",
-            username: sip_uri,
-            secret: password,
-            proxy: server,
-            display_name: displayName // 加入這一行
-        };
-        
-        // 如果使用者沒填，就不要傳這個欄位 (或是設為 username)
-        if(displayName) {
-            register["display_name"] = displayName;
-        }
-        
-        console.log("正在註冊:", register); // 除錯用
-        
-        siphandle.send({ message: register });
-        $('#btn-register').attr('disabled', true).text("註冊中...");
-    }
-
-
-    function doCall() {
-        var uri = $('#peer').val();
-        if(uri === "") return;
-        
-        // 如果使用者只輸入號碼，自動補上 Domain
-        if(!uri.includes("sip:")) {
-            var domain = $('#sip-server').val().replace("sip:", "");
-            uri = "sip:" + uri + "@" + domain;
-        }
-
-        siphandle.createOffer({
-            media: { audio: true, video: false },
-            success: function(jsep) {
-                var body = { request: "call", uri: uri };
-                siphandle.send({ message: body, jsep: jsep });
-                $('#status').text("撥號中: " + uri);
-                $('#btn-call').addClass('hidden');
-                $('#btn-hangup').removeClass('hidden');
-            },
-            error: function(error) {
-                toastr.error("WebRTC Error: " + error);
-            }
-        });
-    }
-
-    // 按鈕綁定
-    $('#btn-call').click(doCall);
-    
-    $('#btn-hangup, #btn-reject').click(function() {
-        var hangup = { request: "hangup" };
-        siphandle.send({ message: hangup });
-        siphandle.hangup();
-        resetCallUI();
-    });
-
-    $('#btn-answer').click(function() {
-        document.getElementById('ringtone').pause();
-        $('#incoming-area').addClass('hidden');
-        $('#btn-call').addClass('hidden');
-        $('#btn-hangup').removeClass('hidden');
-        $('#status').text("通話中");
-        
-        // 發送之前準備好的 Answer
-        var body = { request: "accept" };
-        siphandle.send({ message: body, jsep: window.incomingJsep });
-    });
-
-    function resetCallUI() {
-        document.getElementById('ringtone').pause();
-        document.getElementById('ringtone').currentTime = 0;
-        $('#incoming-area').addClass('hidden');
-        $('#btn-hangup').addClass('hidden');
-        $('#btn-call').removeClass('hidden');
-        setTimeout(() => { 
-            if($('#register-area').hasClass('hidden')) $('#status').text("已註冊"); 
-        }, 2000);
-    }
-</script>
 
 </body>
+
 </html>
