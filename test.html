@@ -208,10 +208,25 @@
                         siphandle.handleRemoteJsep({ jsep: jsep });
                     }
                 } else if(event === "hangup") {
-                    console.log("📴 通話結束");
-                    $('#status').text("通話結束");
+                    console.log("📴 通話結束", msg); // 完整印出 msg 以便檢查
+                    
+                    // 取得掛斷原因
+                    var reason = "正常結束";
+                    if (result) {
+                        if (result["code"] && result["reason"]) {
+                            reason = result["code"] + " " + result["reason"];
+                        } else if (result["reason"]) {
+                            reason = result["reason"];
+                        }
+                    }
+                    
+                    console.log("掛斷原因:", reason);
+                    toastr.warning("通話結束: " + reason); // 用黃色提示框顯示原因
+                    
+                    $('#status').text("通話結束 (" + reason + ")");
                     resetCallUI();
                     siphandle.hangup();
+
                 } else if(event === "registration_failed") {
                     var reason = (result && result["code"]) ? result["code"] + " " + result["reason"] : "未知原因";
                     toastr.error("註冊失敗: " + reason);
