@@ -210,8 +210,10 @@ class JanusSIP {
             iceState: (state) => {
                 console.log(`%c[ICE State] ${state}`, "color: blue; font-weight: bold");
                 if (state === "failed" || state === "disconnected") {
-                    UI.updateStatus("ICE 失敗/斷線", "danger");
-                    this.cleanup();
+                    if (this.isCalling) {
+                        UI.updateStatus("ICE 失敗/斷線", "danger");
+                    }
+                    this.cleanup(true); // Soft cleanup
                 }
             },
             onmessage: (msg, jsep) => {
@@ -313,13 +315,18 @@ class JanusSIP {
         this.cleanup();
     }
 
-    cleanup() {
+    cleanup(isSoft = false) {
+        if (!this.janus && !this.isCalling) return; // Already cleaned up
+
+        console.log(`Cleaning up (soft: ${isSoft})`);
         this.isCalling = false;
         this.isRegistered = false;
         UI.setCallState(false);
-        if (this.janus) {
-            this.janus.destroy();
-            this.janus = null;
+
+        if (this.janus && !isSoft) {
+            const j = this.janus;
+            this.janus = null; // Prevent recursion
+            j.destroy();
         }
     }
 }
