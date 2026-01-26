@@ -113,79 +113,85 @@ class JanusSIP {
     }
 
     async start() {
-        if (this.isCalling) {
-            console.log("Call in progress, hanging up...");
-            this.hangup();
-            return;
-        }
-
-        this.isCalling = true; // Mark as busy
-        UI.setCallState(true); // Switch button to Hangup state immediately
-        UI.updateStatus("正在獲取憑證...", "calling");
-
-        // Bless the audio element during user gesture
-        const audio = document.getElementById("remote-audio");
-        if (audio) {
-            audio.play().then(() => {
-                console.log("Audio element blessed");
-            }).catch(e => {
-                console.warn("Initial audio blessing failed:", e);
-            });
-        }
-
-        const turnCreds = await this.getTurnCredentials();
-
-        let iceServers = [];
         try {
-            // 解析設定中的 TURN URL 列表
-            const configuredUrls = JSON.parse(this.settings.turnUrls || "[]");
-
-            if (turnCreds && configuredUrls.length > 0) {
-                // 如果有動態憑證，套用到設定的 TURN URL 上
-                iceServers.push({
-                    urls: configuredUrls,
-                    username: turnCreds.username,
-                    credential: turnCreds.credential
-                });
-                console.log("Using dynamic TURN credentials for:", configuredUrls);
-            } else if (turnCreds) {
-                // 如果設定中沒 URL，但 API 有回傳
-                iceServers.push({
-                    urls: turnCreds.urls,
-                    username: turnCreds.username,
-                    credential: turnCreds.credential
-                });
-                console.log("Using TURN from API:", turnCreds.urls);
-            } else if (configuredUrls.length > 0) {
-                // 只有設定的 URL（無動態憑證）
-                iceServers.push({ urls: configuredUrls });
+            if (this.isCalling) {
+                console.log("Call in progress, hanging up...");
+                this.hangup();
+                return;
             }
+
+            this.isCalling = true; // Mark as busy
+            UI.setCallState(true); // Switch button to Hangup state immediately
+            UI.updateStatus("正在獲取憑證...", "calling");
+
+            // Bless the audio element during user gesture
+            const audio = document.getElementById("remote-audio");
+            if (audio) {
+                audio.play().then(() => {
+                    console.log("Audio element blessed");
+                }).catch(e => {
+                    console.warn("Initial audio blessing failed:", e);
+                });
+            }
+
+            const turnCreds = await this.getTurnCredentials();
+
+            let iceServers = [];
+            try {
+                // 解析設定中的 TURN URL 列表
+                const configuredUrls = JSON.parse(this.settings.turnUrls || "[]");
+
+                if (turnCreds && configuredUrls.length > 0) {
+                    // 如果有動態憑證，套用到設定的 TURN URL 上
+                    iceServers.push({
+                        urls: configuredUrls,
+                        username: turnCreds.username,
+                        credential: turnCreds.credential
+                    });
+                    console.log("Using dynamic TURN credentials for:", configuredUrls);
+                } else if (turnCreds) {
+                    // 如果設定中沒 URL，但 API 有回傳
+                    iceServers.push({
+                        urls: turnCreds.urls,
+                        username: turnCreds.username,
+                        credential: turnCreds.credential
+                    });
+                    console.log("Using TURN from API:", turnCreds.urls);
+                } else if (configuredUrls.length > 0) {
+                    // 只有設定的 URL（無動態憑證）
+                    iceServers.push({ urls: configuredUrls });
+                }
+            } catch (e) {
+                console.error("Error parsing turnUrls, falling back to basic setup", e);
+            }
+
+            // 始終加入 Google STUN 並確保 ICE Servers 列表不為空
+            iceServers.push({ urls: "stun:stun.l.google.com:19302" });
+
+            console.log("Final ICE Servers:", JSON.stringify(iceServers, null, 2));
+
+            this.janus = new Janus({
+                server: this.settings.janusServer,
+                iceServers: iceServers,
+                iceTransportPolicy: this.settings.forceTurn ? "relay" : undefined,
+                success: () => {
+                    UI.updateStatus("已連線 Janus", "registered");
+                    this.attachPlugin();
+                },
+                error: (error) => {
+                    UI.updateStatus("Janus 錯誤", "danger");
+                    alert(error);
+                    this.cleanup();
+                },
+                destroyed: () => {
+                    console.log("Janus destroyed");
+                    this.cleanup();
+                }
+            });
         } catch (e) {
-            console.error("Error parsing turnUrls, falling back to basic setup", e);
+            console.error("Critical error during start:", e);
+            this.cleanup();
         }
-
-        // 始終加入 Google STUN 並確保 ICE Servers 列表不為空
-        iceServers.push({ urls: "stun:stun.l.google.com:19302" });
-
-        console.log("Final ICE Servers:", JSON.stringify(iceServers, null, 2));
-
-        this.janus = new Janus({
-            server: this.settings.janusServer,
-            iceServers: iceServers,
-            iceTransportPolicy: this.settings.forceTurn ? "relay" : undefined,
-            success: () => {
-                UI.updateStatus("已連線 Janus", "registered");
-                this.attachPlugin();
-            },
-            error: (error) => {
-                UI.updateStatus("Janus 錯誤", "danger");
-                alert(error);
-                this.cleanup();
-            },
-            destroyed: () => {
-                this.cleanup();
-            }
-        });
     }
 
     attachPlugin() {
@@ -203,8 +209,9 @@ class JanusSIP {
             },
             iceState: (state) => {
                 console.log(`%c[ICE State] ${state}`, "color: blue; font-weight: bold");
-                if (state === "failed") {
-                    UI.updateStatus("ICE 失敗", "danger");
+                if (state === "failed" || state === "disconnected") {
+                    UI.updateStatus("ICE 失敗/斷線", "danger");
+                    this.cleanup();
                 }
             },
             onmessage: (msg, jsep) => {
@@ -221,8 +228,7 @@ class JanusSIP {
                     console.log("Remote audio playing");
                 }).catch(e => {
                     console.error("Error playing remote audio:", e);
-                    // Fallback: If autoplay is blocked, we might need a UI button to resume
-                    UI.updateStatus("請點擊以開啟聲音", "danger");
+                    UI.updateStatus("響鈴中", "danger");
                 });
             },
             oncleanup: () => {
@@ -249,7 +255,7 @@ class JanusSIP {
         const { result, error } = msg;
         if (error) {
             UI.updateStatus("SIP 錯誤: " + error, "danger");
-            // alert(error);
+            this.cleanup();
             return;
         }
 
@@ -273,6 +279,7 @@ class JanusSIP {
                         this.sipHandle.handleRemoteJsep({ jsep, error: () => this.hangup() });
                     }
                     break;
+                case "unregistered":
                 case "hangup":
                     UI.updateStatus("已掛斷: " + (result.reason || "正常"), "");
                     this.cleanup();
@@ -297,7 +304,11 @@ class JanusSIP {
 
     hangup() {
         if (this.sipHandle) {
-            this.sipHandle.send({ message: { request: "hangup" } });
+            try {
+                this.sipHandle.send({ message: { request: "hangup" } });
+            } catch (e) {
+                console.warn("Hangup send failed (session might be gone):", e);
+            }
         }
         this.cleanup();
     }
