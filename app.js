@@ -92,6 +92,7 @@ class JanusSIP {
         this.isCalling = false;
         this.localStream = null;
         this.backendCallee = null; // 儲存由後端指定的撥打對象
+        this.sipUser = null;       // 儲存由後端回傳的分機號碼
     }
 
     async getTurnCredentials() {
@@ -266,7 +267,8 @@ class JanusSIP {
             if (!data.success) throw new Error(data.error || "代理註冊失敗");
 
             this.backendCallee = data.callee; // 儲存後端回傳的 Callee
-            console.log("代理註冊請求已送出，等待 Janus 確認...");
+            this.sipUser = data.sip_user;     // 儲存後端回傳的分機號碼
+            console.log("代理註冊請求已送出，撥號員:", this.sipUser, "目標:", this.backendCallee);
         } catch (e) {
             console.error("Proxy Register Error:", e);
             UI.updateStatus("代理註冊失敗", "danger");
@@ -333,11 +335,19 @@ class JanusSIP {
             return;
         }
 
+        // 格式化顯示名稱: "分機"sip:domain
+        const domain = this.settings.sipRegistrar.replace("sip:", "");
+        const formattedDisplayName = `"${this.sipUser || "Web"}"sip:${domain}`;
+
         this.sipHandle.createOffer({
             media: { audio: true, video: false },
             success: (jsep) => {
-                const body = { request: "call", uri: target };
-                console.log("撥號至:", target);
+                const body = {
+                    request: "call",
+                    uri: target,
+                    display_name: formattedDisplayName
+                };
+                console.log("撥號至:", target, "顯示名稱:", formattedDisplayName);
                 this.sipHandle.send({ message: body, jsep: jsep });
             },
             error: (error) => {
