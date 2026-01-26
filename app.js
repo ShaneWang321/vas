@@ -19,11 +19,19 @@ const DEFAULTS = {
 const Settings = {
     load() {
         const saved = localStorage.getItem("janus_sip_settings");
-        let settings = saved ? { ...DEFAULTS, ...JSON.parse(saved) } : DEFAULTS;
+        let parsed = {};
+        try {
+            parsed = saved ? JSON.parse(saved) : {};
+        } catch (e) {
+            console.warn("Error parsing saved settings", e);
+        }
 
-        // 🛡️ 防護邏輯：確保關鍵欄位不為空，否則套用預設值
+        // Merge defaults with saved values
+        let settings = { ...DEFAULTS, ...parsed };
+
+        // 🛡️ 防護邏輯：確保關鍵欄位不為空，否則套用預設值 (針對空字串)
         Object.keys(DEFAULTS).forEach(key => {
-            if (!settings[key] && DEFAULTS[key] !== "") {
+            if ((settings[key] === undefined || settings[key] === "") && DEFAULTS[key] !== "") {
                 settings[key] = DEFAULTS[key];
             }
         });
@@ -426,9 +434,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     UI.form.onsubmit = (e) => {
         e.preventDefault();
-        const newData = UI.getFormData();
-        Settings.save(newData);
-        app.settings = newData;
+        const inputData = UI.getFormData();
+
+        // Merge with current settings to preserve hidden fields
+        const mergedData = { ...app.settings, ...inputData };
+        Settings.save(mergedData);
+
+        app.settings = Settings.load();
         UI.hideModal();
         UI.updateStatus("設定已儲存");
     };
