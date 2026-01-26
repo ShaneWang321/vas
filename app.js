@@ -149,11 +149,12 @@ class JanusSIP {
 
             // Bless the audio element during user gesture
             const audio = document.getElementById("remote-audio");
-            if (audio && !audio.srcObject && audio.paused) {
+            if (audio) {
+                // Must call play() inside the click handler to unlock Safari audio
                 audio.play().then(() => {
-                    console.log("Audio element blessed");
+                    console.log("Audio element unlocked (Safari/Chrome)");
                 }).catch(e => {
-                    if (e.name !== "AbortError") console.warn("Initial audio blessing failed:", e);
+                    // Ignore common errors here, purely for unlocking
                 });
             }
 
@@ -258,18 +259,17 @@ class JanusSIP {
                 console.log("Got remote stream");
                 const audio = document.getElementById("remote-audio");
 
-                // Only attach and play if not already showing this stream
-                if (audio.srcObject !== stream) {
-                    Janus.attachMediaStream(audio, stream);
-                    audio.play().then(() => {
-                        console.log("Remote audio playing successfully");
-                        UI.updateStatus(this.isRegistered ? "通話中" : "已接聽", "incall");
-                    }).catch(e => {
-                        if (e.name !== "AbortError") {
-                            console.error("Error playing remote audio:", e);
-                        }
-                    });
-                }
+                // Attach stream and play immediately
+                Janus.attachMediaStream(audio, stream);
+                audio.play().then(() => {
+                    console.log("Remote audio playing successfully");
+                    UI.updateStatus(this.isRegistered ? "通話中" : "已接聽", "incall");
+                }).catch(e => {
+                    // AbortError is normal when calls overlap or stream changes rapidly
+                    if (e.name !== "AbortError") {
+                        console.error("Error playing remote audio:", e);
+                    }
+                });
             },
             oncleanup: () => {
                 console.log("Cleanup notification");
