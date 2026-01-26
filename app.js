@@ -250,10 +250,12 @@ class JanusSIP {
         try {
             const body = {
                 userID: this.settings.userID,
-                sip_server: this.settings.sipRegistrar.replace("sip:", "")
+                sip_server: this.settings.sipRegistrar.replace("sip:", ""),
+                sessionID: this.janus.getSessionId(), // 傳送 Session ID
+                handleID: this.sipHandle.getId()      // 傳送 Handle ID
             };
 
-            console.log("Requesting Proxy Register for UID:", body.userID);
+            console.log("Requesting Proxy Register for UID:", body.userID, "Session:", body.sessionID, "Handle:", body.handleID);
             const response = await fetch(this.settings.sipProxyApi, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -264,9 +266,7 @@ class JanusSIP {
             if (!data.success) throw new Error(data.error || "代理註冊失敗");
 
             this.backendCallee = data.callee; // 儲存後端回傳的 Callee
-            console.log("代理註冊請求已送出，預設撥打對象:", this.backendCallee);
-            // 注意：Janus 核心會直接在現有的 handle 上發送 registered 事件
-            // 所以這裡不需要額外動作，handleMessage 會處理接下來的狀態。
+            console.log("代理註冊請求已送出，等待 Janus 確認...");
         } catch (e) {
             console.error("Proxy Register Error:", e);
             UI.updateStatus("代理註冊失敗", "danger");
