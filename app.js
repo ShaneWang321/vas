@@ -149,11 +149,11 @@ class JanusSIP {
 
             // Bless the audio element during user gesture
             const audio = document.getElementById("remote-audio");
-            if (audio) {
+            if (audio && !audio.srcObject && audio.paused) {
                 audio.play().then(() => {
                     console.log("Audio element blessed");
                 }).catch(e => {
-                    console.warn("Initial audio blessing failed:", e);
+                    if (e.name !== "AbortError") console.warn("Initial audio blessing failed:", e);
                 });
             }
 
@@ -239,11 +239,12 @@ class JanusSIP {
             },
             iceState: (state) => {
                 console.log(`%c[ICE State] ${state}`, "color: blue; font-weight: bold");
-                if (state === "failed" || state === "disconnected") {
-                    if (this.isCalling) {
-                        UI.updateStatus("ICE 失敗/斷線", "danger");
-                    }
-                    this.cleanup(true); // Soft cleanup
+                if (state === "failed") {
+                    UI.updateStatus("ICE 連線失敗", "danger");
+                    this.cleanup(true);
+                } else if (state === "disconnected") {
+                    console.warn("ICE disconnected, waiting for reconnection...");
+                    // Don't cleanup immediately on disconnected, it might recover
                 }
             },
             onmessage: (msg, jsep) => {
@@ -256,13 +257,19 @@ class JanusSIP {
             onremotestream: (stream) => {
                 console.log("Got remote stream");
                 const audio = document.getElementById("remote-audio");
-                Janus.attachMediaStream(audio, stream);
-                audio.play().then(() => {
-                    console.log("Remote audio playing");
-                }).catch(e => {
-                    console.error("Error playing remote audio:", e);
-                    UI.updateStatus("響鈴中", "danger");
-                });
+
+                // Only attach and play if not already showing this stream
+                if (audio.srcObject !== stream) {
+                    Janus.attachMediaStream(audio, stream);
+                    audio.play().then(() => {
+                        console.log("Remote audio playing successfully");
+                        UI.updateStatus(this.isRegistered ? "通話中" : "已接聽", "incall");
+                    }).catch(e => {
+                        if (e.name !== "AbortError") {
+                            console.error("Error playing remote audio:", e);
+                        }
+                    });
+                }
             },
             oncleanup: () => {
                 console.log("Cleanup notification");
