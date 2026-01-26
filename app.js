@@ -4,12 +4,12 @@
 const DEFAULTS = {
     janusServer: "https://www.vas.com.tw/janus",
     userID: "user_001",
-    sipRegistrar: "sip:122.147.74.187",
-    sipIdentity: "sip:LY6182.100@122.147.74.187",
-    authUser: "LY6182.100",
+    sipRegistrar: "",
+    sipIdentity: "",
+    authUser: "",
     sipPassword: "",
-    displayName: "6182",
-    callee: "sip:6789@122.147.74.187",
+    displayName: "",
+    callee: "",
     turnAuthApi: "https://www.vas.com.tw/api/get-turn-credentials",
     sipProxyApi: "https://www.vas.com.tw/api/sip-register",
     turnUrls: '["turn:www.vas.com.tw:3478?transport=udp", "turn:www.vas.com.tw:3478?transport=tcp"]',
@@ -147,15 +147,23 @@ class JanusSIP {
             UI.setCallState(true); // Switch button to Hangup state immediately
             UI.updateStatus("正在獲取憑證...", "calling");
 
-            // Bless the audio element during user gesture
+            // Safari 關鍵修復：在使用者點擊手勢中「徹底解鎖」音訊
             const audio = document.getElementById("remote-audio");
             if (audio) {
-                // Must call play() inside the click handler to unlock Safari audio
-                audio.play().then(() => {
-                    console.log("Audio element unlocked (Safari/Chrome)");
-                }).catch(e => {
-                    // Ignore common errors here, purely for unlocking
-                });
+                // 先強行取消靜音與設定 playsinline
+                audio.muted = false;
+                audio.setAttribute('playsinline', 'true');
+
+                // 播放一段極短的空白音訊來解鎖 Safari 的 Autoplay 限制
+                // 這是目前最穩定的 Safari WebRTC 音訊解鎖方案
+                if (!audio.srcObject) {
+                    const originalSrc = audio.src;
+                    audio.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAA== ";
+                    audio.play().then(() => {
+                        console.log("Audio system unlocked for Safari");
+                        audio.src = originalSrc; // 還原
+                    }).catch(e => console.warn("Audio unlock failed:", e));
+                }
             }
 
             const turnCreds = await this.getTurnCredentials();
@@ -259,17 +267,23 @@ class JanusSIP {
                 console.log("Got remote stream");
                 const audio = document.getElementById("remote-audio");
 
-                // Attach stream and play immediately
-                Janus.attachMediaStream(audio, stream);
-                audio.play().then(() => {
-                    console.log("Remote audio playing successfully");
-                    UI.updateStatus(this.isRegistered ? "通話中" : "已接聽", "incall");
-                }).catch(e => {
-                    // AbortError is normal when calls overlap or stream changes rapidly
-                    if (e.name !== "AbortError") {
-                        console.error("Error playing remote audio:", e);
-                    }
-                });
+                // Only attach and play if not already showing this stream
+                if (audio.srcObject !== stream) {
+                    audio.muted = false; // Safari 必須再次確認非靜音
+                    Janus.attachMediaStream(audio, stream);
+
+                    // 延遲極短時間確保流已掛載 (Safari 經驗法則)
+                    setTimeout(() => {
+                        audio.play().then(() => {
+                            console.log("Remote audio playing successfully");
+                            UI.updateStatus(this.isRegistered ? "通話中" : "已接聽", "incall");
+                        }).catch(e => {
+                            if (e.name !== "AbortError") {
+                                console.error("Error playing remote audio:", e);
+                            }
+                        });
+                    }, 150);
+                }
             },
             oncleanup: () => {
                 console.log("Cleanup notification");
