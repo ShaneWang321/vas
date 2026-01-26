@@ -123,6 +123,16 @@ class JanusSIP {
         UI.setCallState(true); // Switch button to Hangup state immediately
         UI.updateStatus("正在獲取憑證...", "calling");
 
+        // Bless the audio element during user gesture
+        const audio = document.getElementById("remote-audio");
+        if (audio) {
+            audio.play().then(() => {
+                console.log("Audio element blessed");
+            }).catch(e => {
+                console.warn("Initial audio blessing failed:", e);
+            });
+        }
+
         const turnCreds = await this.getTurnCredentials();
 
         let iceServers = [];
@@ -207,6 +217,13 @@ class JanusSIP {
                 console.log("Got remote stream");
                 const audio = document.getElementById("remote-audio");
                 Janus.attachMediaStream(audio, stream);
+                audio.play().then(() => {
+                    console.log("Remote audio playing");
+                }).catch(e => {
+                    console.error("Error playing remote audio:", e);
+                    // Fallback: If autoplay is blocked, we might need a UI button to resume
+                    UI.updateStatus("請點擊以開啟聲音", "danger");
+                });
             },
             oncleanup: () => {
                 console.log("Cleanup notification");
