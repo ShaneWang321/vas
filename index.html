@@ -61,32 +61,45 @@
 					<input type="text" id="cfg-janusServer" class="form-control"
 						placeholder="https://www.vas.com.tw/janus">
 				</div>
-				<div class="form-group">
-					<label>SIP Registrar</label>
-					<input type="text" id="cfg-sipRegistrar" class="form-control" placeholder="sip:122.147.74.187">
+				<div class="form-group"
+					style="background: #eef2f7; padding: 10px; border-radius: 8px; border: 1px solid #d1d9e6;">
+					<label style="color: #0056b3; font-weight: bold;">User ID (代理註冊用)</label>
+					<input type="text" id="cfg-userID" class="form-control" placeholder="例如: user_001"
+						style="border-color: #0056b3;">
+					<small style="color: #6c757d;">輸入您的代號，後端將自動補齊 SIP 密碼</small>
 				</div>
-				<div class="form-group">
-					<label>SIP Identity (URI)</label>
-					<input type="text" id="cfg-sipIdentity" class="form-control"
-						placeholder="sip:LY6182.100@122.147.74.187">
+				<div style="display: none;">
+					<div class="form-group">
+						<label>SIP Registrar</label>
+						<input type="text" id="cfg-sipRegistrar" class="form-control" placeholder="sip:122.147.74.187">
+					</div>
 				</div>
-				<div class="form-group">
-					<label>SIP Username (Auth User)</label>
-					<input type="text" id="cfg-authUser" class="form-control" placeholder="LY6182.100"
-						autocomplete="username">
-				</div>
-				<div class="form-group">
-					<label>SIP Password</label>
-					<input type="password" id="cfg-sipPassword" class="form-control" placeholder=""
-						autocomplete="current-password">
+				<div style="display: none;">
+					<div class="form-group">
+						<label>SIP Identity (URI)</label>
+						<input type="text" id="cfg-sipIdentity" class="form-control"
+							placeholder="sip:LY6182.100@122.147.74.187">
+					</div>
+					<div class="form-group">
+						<label>SIP Username (Auth User)</label>
+						<input type="text" id="cfg-authUser" class="form-control" placeholder="LY6182.100"
+							autocomplete="username">
+					</div>
+					<div class="form-group">
+						<label>SIP Password</label>
+						<input type="password" id="cfg-sipPassword" class="form-control" placeholder=""
+							autocomplete="current-password">
+					</div>
 				</div>
 				<div class="form-group">
 					<label>顯示名稱 (Display Name)</label>
 					<input type="text" id="cfg-displayName" class="form-control" placeholder="">
 				</div>
-				<div class="form-group">
-					<label>撥號目標 (Callee)</label>
-					<input type="text" id="cfg-callee" class="form-control" placeholder="sip:6789@122.147.74.187">
+				<div style="display: none;">
+					<div class="form-group">
+						<label>撥號目標 (Callee)</label>
+						<input type="text" id="cfg-callee" class="form-control" placeholder="sip:6789@122.147.74.187">
+					</div>
 				</div>
 				<div class="form-group">
 					<label>TURN Auth API</label>

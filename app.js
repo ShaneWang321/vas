@@ -3,6 +3,7 @@
 // --- Settings Management ---
 const DEFAULTS = {
     janusServer: "https://www.vas.com.tw/janus",
+    userID: "user_001",
     sipRegistrar: "sip:122.147.74.187",
     sipIdentity: "sip:LY6182.100@122.147.74.187",
     authUser: "LY6182.100",
@@ -10,6 +11,7 @@ const DEFAULTS = {
     displayName: "6182",
     callee: "sip:6789@122.147.74.187",
     turnAuthApi: "https://www.vas.com.tw/api/get-turn-credentials",
+    sipProxyApi: "https://www.vas.com.tw/api/sip-register",
     turnUrls: '["turn:www.vas.com.tw:3478?transport=udp", "turn:www.vas.com.tw:3478?transport=tcp"]',
     forceTurn: false
 };
@@ -89,6 +91,7 @@ class JanusSIP {
         this.isRegistered = false;
         this.isCalling = false;
         this.localStream = null;
+        this.backendCallee = null; // 儲存由後端指定的撥打對象
     }
 
     async getTurnCredentials() {
@@ -202,7 +205,7 @@ class JanusSIP {
             success: (handle) => {
                 this.sipHandle = handle;
                 UI.updateStatus("插件已掛載", "registered");
-                this.register();
+                this.proxyRegister(); // 改為呼叫代理註冊
             },
             error: (error) => {
                 UI.updateStatus("插件錯誤", "danger");
@@ -242,6 +245,36 @@ class JanusSIP {
         });
     }
 
+    async proxyRegister() {
+        UI.updateStatus("正在請求代理註冊...", "calling");
+        try {
+            const body = {
+                userID: this.settings.userID,
+                sip_server: this.settings.sipRegistrar.replace("sip:", "")
+            };
+
+            console.log("Requesting Proxy Register for UID:", body.userID);
+            const response = await fetch(this.settings.sipProxyApi, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+
+            const data = await response.json();
+            if (!data.success) throw new Error(data.error || "代理註冊失敗");
+
+            this.backendCallee = data.callee; // 儲存後端回傳的 Callee
+            console.log("代理註冊請求已送出，預設撥打對象:", this.backendCallee);
+            // 注意：Janus 核心會直接在現有的 handle 上發送 registered 事件
+            // 所以這裡不需要額外動作，handleMessage 會處理接下來的狀態。
+        } catch (e) {
+            console.error("Proxy Register Error:", e);
+            UI.updateStatus("代理註冊失敗", "danger");
+            this.cleanup();
+        }
+    }
+
+    // 舊有的 register 方法保留或刪除，現在預設走 proxy
     register() {
         const body = {
             request: "register",
@@ -293,10 +326,18 @@ class JanusSIP {
     }
 
     makeCall() {
+        const target = this.backendCallee || this.settings.callee;
+        if (!target) {
+            alert("錯誤：未指定撥號對象");
+            this.hangup();
+            return;
+        }
+
         this.sipHandle.createOffer({
             media: { audio: true, video: false },
             success: (jsep) => {
-                const body = { request: "call", uri: this.settings.callee };
+                const body = { request: "call", uri: target };
+                console.log("撥號至:", target);
                 this.sipHandle.send({ message: body, jsep: jsep });
             },
             error: (error) => {
