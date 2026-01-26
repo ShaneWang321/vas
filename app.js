@@ -88,6 +88,7 @@ class JanusSIP {
         this.settings = Settings.load();
         this.isRegistered = false;
         this.isCalling = false;
+        this.localStream = null;
     }
 
     async getTurnCredentials() {
@@ -221,6 +222,7 @@ class JanusSIP {
             },
             onlocalstream: (stream) => {
                 console.log("Got local stream");
+                this.localStream = stream;
             },
             onremotestream: (stream) => {
                 console.log("Got remote stream");
@@ -305,6 +307,7 @@ class JanusSIP {
     }
 
     hangup() {
+        UI.updateStatus("已掛斷", "");
         if (this.sipHandle) {
             try {
                 this.sipHandle.send({ message: { request: "hangup" } });
@@ -317,6 +320,12 @@ class JanusSIP {
 
     cleanup(isSoft = false) {
         if (!this.janus && !this.isCalling) return; // Already cleaned up
+
+        if (this.localStream) {
+            console.log("Stopping local stream tracks");
+            Janus.stopAllTracks(this.localStream);
+            this.localStream = null;
+        }
 
         console.log(`Cleaning up (soft: ${isSoft})`);
         this.isCalling = false;
