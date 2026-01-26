@@ -19,7 +19,15 @@ const DEFAULTS = {
 const Settings = {
     load() {
         const saved = localStorage.getItem("janus_sip_settings");
-        return saved ? { ...DEFAULTS, ...JSON.parse(saved) } : DEFAULTS;
+        let settings = saved ? { ...DEFAULTS, ...JSON.parse(saved) } : DEFAULTS;
+
+        // 🛡️ 防護邏輯：確保關鍵欄位不為空，否則套用預設值
+        Object.keys(DEFAULTS).forEach(key => {
+            if (!settings[key] && DEFAULTS[key] !== "") {
+                settings[key] = DEFAULTS[key];
+            }
+        });
+        return settings;
     },
     save(data) {
         localStorage.setItem("janus_sip_settings", JSON.stringify(data));
@@ -176,6 +184,13 @@ class JanusSIP {
             iceServers.push({ urls: "stun:stun.l.google.com:19302" });
 
             console.log("Final ICE Servers:", JSON.stringify(iceServers, null, 2));
+            console.log("Connecting to Janus Server:", this.settings.janusServer);
+            if (!this.settings.janusServer) {
+                UI.updateStatus("伺服器地址無效", "danger");
+                alert("錯誤：Janus Server 地址不能為空，請在設定中填寫。");
+                this.cleanup();
+                return;
+            }
 
             this.janus = new Janus({
                 server: this.settings.janusServer,
@@ -384,7 +399,7 @@ class JanusSIP {
             this.localStream = null;
         }
 
-        console.log(`Cleaning up(soft: ${isSoft})`);
+        console.log(`Cleaning up (soft: ${isSoft})`);
         this.isCalling = false;
         this.isRegistered = false;
         UI.setCallState(false);
