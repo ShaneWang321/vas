@@ -199,3 +199,48 @@ h1 {
 #remote-audio {
     display: none;
 }
+
+/* DTMF Keypad */
+.dtmf-pad {
+    display: none; /* Hidden by default, shown when in call */
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+    margin-top: 2rem;
+    max-width: 260px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.dtmf-btn {
+    background: #f1f3f5;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #495057;
+    cursor: pointer;
+    transition: var(--transition);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.dtmf-btn:hover {
+    background: #e9ecef;
+    border-color: #ced4da;
+    transform: translateY(-2px);
+}
+
+.dtmf-btn:active {
+    background: #dee2e6;
+    transform: translateY(0);
+}
+
+.dtmf-btn small {
+    font-size: 0.65rem;
+    font-weight: 400;
+    color: #adb5bd;
+    margin-top: 2px;
+}
