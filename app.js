@@ -370,10 +370,17 @@ class JanusSIP {
             return;
         }
 
-        // 格式化顯示名稱 (依照用戶要求格式): "Username"sip:domain
-        // 例如: "LY6182.100"sip:122.147.74.187
-        const domain = this.settings.sipRegistrar.replace("sip:", "");
-        const formattedDisplayName = `"${this.sipUsername || "Web"}"sip:${domain}`;
+        // 優先從 backend 回傳的 sipIdentity 提取 domain，否則從 settings 提取
+        let domain = "";
+        if (this.sipIdentity && this.sipIdentity.includes("@")) {
+            domain = this.sipIdentity.split("@")[1];
+        } else {
+            domain = this.settings.sipRegistrar.replace("sip:", "");
+        }
+
+        // 格式化顯示名稱: "Displayname"sip:domain
+        const displayName = this.sipDisplayName || this.sipUsername || "Web";
+        const formattedDisplayName = `"${displayName}"sip:${domain}`;
 
         this.sipHandle.createOffer({
             media: { audio: true, video: false },
