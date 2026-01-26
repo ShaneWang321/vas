@@ -446,10 +446,10 @@ class JanusSIP {
     sendDTMF(digit) {
         if (!this.sipHandle || !this.isCalling) return;
         console.log("Sending DTMF:", digit);
-        this.sipHandle.send({
-            message: {
-                request: "dtmf",
-                digit: digit
+        // Using the handle.dtmf() method as seen in Janus demos
+        this.sipHandle.dtmf({
+            dtmf: {
+                tones: digit
             }
         });
     }
