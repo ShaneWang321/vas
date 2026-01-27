@@ -2,7 +2,7 @@
 
 // --- Settings Management ---
 const DEFAULTS = {
-    janusServer: window.location.origin + "/janus",
+    janusServer: "https://www.vas.com.tw/janus",
     userID: "user_001",
     sipRegistrar: "",
     sipIdentity: "",
@@ -10,9 +10,9 @@ const DEFAULTS = {
     sipPassword: "",
     displayName: "",
     callee: "",
-    turnAuthApi: window.location.origin + "/api/get-turn-credentials",
-    sipProxyApi: window.location.origin + "/api/sip-register",
-    turnUrls: `["turn:${window.location.hostname}:3478?transport=udp", "turn:${window.location.hostname}:3478?transport=tcp"]`,
+    turnAuthApi: "https://www.vas.com.tw/api/get-turn-credentials",
+    sipProxyApi: "https://www.vas.com.tw/api/sip-register",
+    turnUrls: '["turn:www.vas.com.tw:3478?transport=udp", "turn:www.vas.com.tw:3478?transport=tcp"]',
     forceTurn: false
 };
 
