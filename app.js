@@ -162,6 +162,12 @@ class JanusSIP {
                     audio.play().then(() => {
                         console.log("Audio system unlocked for Safari");
                         audio.src = originalSrc; // 還原
+
+                        // ✅ iOS Safari 關鍵修正：設定為同時播放+錄音模式
+                        if (navigator.audioSession) {
+                            navigator.audioSession.type = 'play-and-record';
+                            console.log("✅ Safari audioSession set to play-and-record");
+                        }
                     }).catch(e => console.warn("Audio unlock failed:", e));
                 }
             }
@@ -262,6 +268,12 @@ class JanusSIP {
             onlocalstream: (stream) => {
                 console.log("Got local stream");
                 this.localStream = stream;
+
+                // ✅ iOS Safari：確保音訊 session 允許同時播放+錄音
+                if (navigator.audioSession) {
+                    navigator.audioSession.type = 'play-and-record';
+                    console.log("✅ Local stream acquired, audioSession = play-and-record");
+                }
             },
             onremotestream: (stream) => {
                 console.log("Got remote stream");
