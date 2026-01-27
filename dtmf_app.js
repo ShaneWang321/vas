@@ -103,6 +103,7 @@ const UI = {
 };
 
 // --- DTMF Tone Generator (Web Audio API) ---
+// --- DTMF Tone Generator (Web Audio API) ---
 const DTMFToneGenerator = {
     context: null,
     frequencies: {
@@ -119,44 +120,59 @@ const DTMFToneGenerator = {
         }
         // Resume context if suspended (browser policy)
         if (this.context.state === 'suspended') {
-            this.context.resume();
+            this.context.resume().then(() => console.log("DTMF AudioContext resumed"));
         }
     },
 
     play(digit) {
-        if (!this.frequencies[digit]) return;
-        this.init();
+        if (!this.frequencies[digit]) {
+            console.warn("Unknown DTMF digit:", digit);
+            return;
+        }
 
-        const [lowFreq, highFreq] = this.frequencies[digit];
-        const ctx = this.context;
-        const currentTime = ctx.currentTime;
-        const duration = 0.15; // 150ms tone
+        try {
+            this.init();
+            console.log("Playing DTMF Tone for:", digit);
 
-        // Oscillator 1 (Low Frequency)
-        const osc1 = ctx.createOscillator();
-        osc1.frequency.value = lowFreq;
-        osc1.type = "sine";
+            const [lowFreq, highFreq] = this.frequencies[digit];
+            const ctx = this.context;
+            const currentTime = ctx.currentTime;
+            const duration = 0.2; // 200ms
 
-        // Oscillator 2 (High Frequency)
-        const osc2 = ctx.createOscillator();
-        osc2.frequency.value = highFreq;
-        osc2.type = "sine";
+            // Oscillator 1 (Low Frequency)
+            const osc1 = ctx.createOscillator();
+            osc1.frequency.value = lowFreq;
+            osc1.type = "sine";
 
-        // Gain Node (Volume Control)
-        const gainNode = ctx.createGain();
-        gainNode.gain.setValueAtTime(0.1, currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, currentTime + duration);
+            // Oscillator 2 (High Frequency)
+            const osc2 = ctx.createOscillator();
+            osc2.frequency.value = highFreq;
+            osc2.type = "sine";
 
-        // Connect graph
-        osc1.connect(gainNode);
-        osc2.connect(gainNode);
-        gainNode.connect(ctx.destination);
+            // Gain Node (Volume Control)
+            const gainNode = ctx.createGain();
+            // Start at 0 to avoid pop
+            gainNode.gain.setValueAtTime(0, currentTime);
+            // Attack to 0.3 (louder)
+            gainNode.gain.linearRampToValueAtTime(0.3, currentTime + 0.01);
+            // Sustain
+            gainNode.gain.setValueAtTime(0.3, currentTime + duration - 0.01);
+            // Release to 0
+            gainNode.gain.linearRampToValueAtTime(0, currentTime + duration);
 
-        // Start and Stop
-        osc1.start(currentTime);
-        osc2.start(currentTime);
-        osc1.stop(currentTime + duration);
-        osc2.stop(currentTime + duration);
+            // Connect graph
+            osc1.connect(gainNode);
+            osc2.connect(gainNode);
+            gainNode.connect(ctx.destination);
+
+            // Start and Stop
+            osc1.start(currentTime);
+            osc2.start(currentTime);
+            osc1.stop(currentTime + duration);
+            osc2.stop(currentTime + duration);
+        } catch (e) {
+            console.error("Error generating DTMF tone:", e);
+        }
     }
 };
 
