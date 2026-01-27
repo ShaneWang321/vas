@@ -29,7 +29,7 @@ const Settings = {
         // Merge defaults with saved values
         let settings = { ...DEFAULTS, ...parsed };
 
-        // 🛡️ 防護邏輯：確保關鍵欄位不為空，否則套用預設值 (針對空字串)
+        // 確保欄位不為空 否則用預設
         Object.keys(DEFAULTS).forEach(key => {
             if ((settings[key] === undefined || settings[key] === "") && DEFAULTS[key] !== "") {
                 settings[key] = DEFAULTS[key];
@@ -186,9 +186,9 @@ class JanusSIP {
         this.isCalling = false;
         this.localStream = null;
         this.backendCallee = null;
-        this.sipIdentity = null;   // 儲存由後端回傳的 Identity (sip:6182@...)
-        this.sipUsername = null;   // 儲存由後端回傳的 Auth Username (LY6182.100)
-        this.sipDisplayName = null; // 儲存由後端回傳的顯示名稱
+        this.sipIdentity = null;
+        this.sipUsername = null;
+        this.sipDisplayName = null;
     }
 
     async getTurnCredentials() {
@@ -221,30 +221,26 @@ class JanusSIP {
                 return;
             }
 
-            this.isCalling = true; // Mark as busy
-            UI.setCallState(true); // Switch button to Hangup state immediately
+            this.isCalling = true;
+            UI.setCallState(true);
             UI.updateStatus("正在獲取憑證...", "calling");
 
-            // Safari 關鍵修復：在使用者點擊手勢中「徹底解鎖」音訊
+            // Safari Autoplay
             const audio = document.getElementById("remote-audio");
             if (audio) {
-                // 先強行取消靜音與設定 playsinline
                 audio.muted = false;
                 audio.setAttribute('playsinline', 'true');
 
-                // 播放一段極短的空白音訊來解鎖 Safari 的 Autoplay 限制
-                // 這是目前最穩定的 Safari WebRTC 音訊解鎖方案
                 if (!audio.srcObject) {
                     const originalSrc = audio.src;
                     audio.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAA== ";
                     audio.play().then(() => {
                         console.log("Audio system unlocked for Safari");
-                        audio.src = originalSrc; // 還原
+                        audio.src = originalSrc;
 
-                        // ✅ iOS Safari 關鍵修正：設定為同時播放+錄音模式
                         if (navigator.audioSession) {
                             navigator.audioSession.type = 'play-and-record';
-                            console.log("✅ Safari audioSession set to play-and-record");
+                            console.log("Safari audioSession set to play-and-record");
                         }
                     }).catch(e => console.warn("Audio unlock failed:", e));
                 }
@@ -254,11 +250,9 @@ class JanusSIP {
 
             let iceServers = [];
             try {
-                // 解析設定中的 TURN URL 列表
                 const configuredUrls = JSON.parse(this.settings.turnUrls || "[]");
 
                 if (turnCreds && configuredUrls.length > 0) {
-                    // 如果有動態憑證，套用到設定的 TURN URL 上
                     iceServers.push({
                         urls: configuredUrls,
                         username: turnCreds.username,
@@ -266,7 +260,6 @@ class JanusSIP {
                     });
                     console.log("Using dynamic TURN credentials for:", configuredUrls);
                 } else if (turnCreds) {
-                    // 如果設定中沒 URL，但 API 有回傳
                     iceServers.push({
                         urls: turnCreds.urls,
                         username: turnCreds.username,
@@ -274,14 +267,12 @@ class JanusSIP {
                     });
                     console.log("Using TURN from API:", turnCreds.urls);
                 } else if (configuredUrls.length > 0) {
-                    // 只有設定的 URL（無動態憑證）
                     iceServers.push({ urls: configuredUrls });
                 }
             } catch (e) {
                 console.error("Error parsing turnUrls, falling back to basic setup", e);
             }
 
-            // 始終加入 Google STUN 並確保 ICE Servers 列表不為空
             iceServers.push({ urls: "stun:stun.l.google.com:19302" });
 
             console.log("Final ICE Servers:", JSON.stringify(iceServers, null, 2));
@@ -324,7 +315,7 @@ class JanusSIP {
             success: (handle) => {
                 this.sipHandle = handle;
                 UI.updateStatus("插件已掛載", "registered");
-                this.proxyRegister(); // 改為呼叫代理註冊
+                this.proxyRegister();
             },
             error: (error) => {
                 UI.updateStatus("插件錯誤", "danger");
@@ -337,7 +328,6 @@ class JanusSIP {
                     this.cleanup(true);
                 } else if (state === "disconnected") {
                     console.warn("ICE disconnected, waiting for reconnection...");
-                    // Don't cleanup immediately on disconnected, it might recover
                 }
             },
             onmessage: (msg, jsep) => {
@@ -347,22 +337,18 @@ class JanusSIP {
                 console.log("Got local stream");
                 this.localStream = stream;
 
-                // ✅ iOS Safari：確保音訊 session 允許同時播放+錄音
                 if (navigator.audioSession) {
                     navigator.audioSession.type = 'play-and-record';
-                    console.log("✅ Local stream acquired, audioSession = play-and-record");
+                    console.log("Local stream acquired, audioSession = play-and-record");
                 }
             },
             onremotestream: (stream) => {
                 console.log("Got remote stream");
                 const audio = document.getElementById("remote-audio");
 
-                // Only attach and play if not already showing this stream
                 if (audio.srcObject !== stream) {
-                    audio.muted = false; // Safari 必須再次確認非靜音
+                    audio.muted = false;
                     Janus.attachMediaStream(audio, stream);
-
-                    // 延遲極短時間確保流已掛載 (Safari 經驗法則)
                     setTimeout(() => {
                         audio.play().then(() => {
                             console.log("Remote audio playing successfully");
@@ -388,8 +374,8 @@ class JanusSIP {
             const body = {
                 userID: this.settings.userID,
                 sip_server: this.settings.sipRegistrar.replace("sip:", ""),
-                sessionID: this.janus.getSessionId(), // 傳送 Session ID
-                handleID: this.sipHandle.getId()      // 傳送 Handle ID
+                sessionID: this.janus.getSessionId(),
+                handleID: this.sipHandle.getId()
             };
 
             console.log("Requesting Proxy Register for UID:", body.userID, "Session:", body.sessionID, "Handle:", body.handleID);
@@ -415,7 +401,6 @@ class JanusSIP {
         }
     }
 
-    // 舊有的 register 方法保留或刪除，現在預設走 proxy
     register() {
         const body = {
             request: "register",
@@ -474,7 +459,6 @@ class JanusSIP {
             return;
         }
 
-        // 優先從 backend 回傳的 sipIdentity 提取 domain，否則從 settings 提取
         let domain = "";
         if (this.sipIdentity && this.sipIdentity.includes("@")) {
             domain = this.sipIdentity.split("@")[1];
@@ -482,7 +466,6 @@ class JanusSIP {
             domain = this.settings.sipRegistrar.replace("sip:", "");
         }
 
-        // 格式化顯示名稱: "Displayname"sip:domain
         const displayName = this.sipDisplayName || this.sipUsername || "Web";
         const formattedDisplayName = `"${displayName}"sip:${domain}`;
 
@@ -519,7 +502,6 @@ class JanusSIP {
     sendDTMF(digit) {
         if (!this.sipHandle || !this.isCalling) return;
         console.log("Sending DTMF:", digit);
-        // Using the handle.dtmf() method as seen in Janus demos
         this.sipHandle.dtmf({
             dtmf: {
                 tones: digit
@@ -528,7 +510,7 @@ class JanusSIP {
     }
 
     cleanup(isSoft = false) {
-        if (!this.janus && !this.isCalling) return; // Already cleaned up
+        if (!this.janus && !this.isCalling) return;
 
         if (this.localStream) {
             console.log("Stopping local stream tracks");
@@ -543,7 +525,7 @@ class JanusSIP {
 
         if (this.janus && !isSoft) {
             const j = this.janus;
-            this.janus = null; // Prevent recursion
+            this.janus = null;
             j.destroy();
         }
     }
@@ -556,7 +538,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     await app.init();
     UI.populateForm(app.settings);
 
-    // Event Listeners
     document.getElementById("open-settings").onclick = () => UI.showModal();
     document.getElementById("close-settings").onclick = () => UI.hideModal();
     UI.callBtn.onclick = () => app.start();
@@ -565,7 +546,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         e.preventDefault();
         const inputData = UI.getFormData();
 
-        // Merge with current settings to preserve hidden fields
         const mergedData = { ...app.settings, ...inputData };
         Settings.save(mergedData);
 
@@ -579,11 +559,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     dtmfButtons.forEach(btn => {
         btn.onclick = () => {
             const digit = btn.getAttribute("data-digit");
-            // 1. Play local sound
+            // Play local sound
             DTMFToneGenerator.play(digit);
-            // 2. Send DTMF via SIP
+            // Send DTMF via SIP
             app.sendDTMF(digit);
         };
     });
 });
-

@@ -64,10 +64,8 @@
 
 				<div class="form-group"
 					style="background: #f8f9fa; padding: 12px; border-radius: 8px; border: 1px dashed #ced4da; margin-bottom: 1.5rem;">
-					<label style="font-weight: bold; color: #495057;">User ID (自動代管模式)</label>
-					<input type="text" id="cfg-userID" class="form-control"
-						placeholder="輸入 ID (如: user_001) 即可自動填寫下方資訊">
-					<small style="color: #6c757d;">若輸入 ID，下方 SIP 資訊將由伺服器自動供值</small>
+					<label style="font-weight: bold; color: #495057;">User ID</label>
+					<input type="text" id="cfg-userID" class="form-control" placeholder="輸入 ID">
 				</div>
 
 				<div style="display: none;">
@@ -108,18 +106,18 @@
 						placeholder="https://api.example.com/turn">
 				</div>
 				<div class="form-group">
-					<label>SIP Proxy API (用於代管註冊)</label>
+					<label>SIP Proxy API</label>
 					<input type="text" id="cfg-sipProxyApi" class="form-control"
 						placeholder="https://api.example.com/proxy">
 				</div>
 				<div class="form-group">
-					<label>TURN Server List (JSON格式)</label>
+					<label>TURN Server List</label>
 					<input type="text" id="cfg-turnUrls" class="form-control"
 						placeholder='["turn:www.vas.com.tw:3478?transport=udp"]'>
 				</div>
 				<div class="form-group" style="display: flex; align-items: center; gap: 0.5rem;">
 					<input type="checkbox" id="cfg-forceTurn" style="width: auto;">
-					<label style="margin: 0;">強制使用 TURN Relay (除錯用)</label>
+					<label style="margin: 0;">強制使用 TURN Relay</label>
 				</div>
 
 				<div class="modal-actions">
