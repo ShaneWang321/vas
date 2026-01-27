@@ -102,6 +102,64 @@ const UI = {
     }
 };
 
+// --- DTMF Tone Generator (Web Audio API) ---
+const DTMFToneGenerator = {
+    context: null,
+    frequencies: {
+        "1": [697, 1209], "2": [697, 1336], "3": [697, 1477], "A": [697, 1633],
+        "4": [770, 1209], "5": [770, 1336], "6": [770, 1477], "B": [770, 1633],
+        "7": [852, 1209], "8": [852, 1336], "9": [852, 1477], "C": [852, 1633],
+        "*": [941, 1209], "0": [941, 1336], "#": [941, 1477], "D": [941, 1633]
+    },
+
+    init() {
+        if (!this.context) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.context = new AudioContext();
+        }
+        // Resume context if suspended (browser policy)
+        if (this.context.state === 'suspended') {
+            this.context.resume();
+        }
+    },
+
+    play(digit) {
+        if (!this.frequencies[digit]) return;
+        this.init();
+
+        const [lowFreq, highFreq] = this.frequencies[digit];
+        const ctx = this.context;
+        const currentTime = ctx.currentTime;
+        const duration = 0.15; // 150ms tone
+
+        // Oscillator 1 (Low Frequency)
+        const osc1 = ctx.createOscillator();
+        osc1.frequency.value = lowFreq;
+        osc1.type = "sine";
+
+        // Oscillator 2 (High Frequency)
+        const osc2 = ctx.createOscillator();
+        osc2.frequency.value = highFreq;
+        osc2.type = "sine";
+
+        // Gain Node (Volume Control)
+        const gainNode = ctx.createGain();
+        gainNode.gain.setValueAtTime(0.1, currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.001, currentTime + duration);
+
+        // Connect graph
+        osc1.connect(gainNode);
+        osc2.connect(gainNode);
+        gainNode.connect(ctx.destination);
+
+        // Start and Stop
+        osc1.start(currentTime);
+        osc2.start(currentTime);
+        osc1.stop(currentTime + duration);
+        osc2.stop(currentTime + duration);
+    }
+};
+
 // --- Janus SIP Class ---
 class JanusSIP {
     constructor() {
@@ -506,6 +564,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     dtmfButtons.forEach(btn => {
         btn.onclick = () => {
             const digit = btn.getAttribute("data-digit");
+            // 1. Play local sound
+            DTMFToneGenerator.play(digit);
+            // 2. Send DTMF via SIP
             app.sendDTMF(digit);
         };
     });
